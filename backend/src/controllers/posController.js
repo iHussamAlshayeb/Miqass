@@ -9,6 +9,7 @@ const Customer = require("../models/Customer");
 const Appointment = require("../models/Appointment");
 const Sale = require("../models/Sale");
 const SaleItem = require("../models/SaleItem");
+const { NOT_PADDING } = require("../utils/paddingBlocks");
 const Payment = require("../models/Payment");
 const {
   formatKsaDate, formatWalkInTimeSlot, getKsaNow, WALK_IN_BARBER_NAME, BOOKING_SOURCE_KIOSK_WALK_IN,
@@ -249,6 +250,7 @@ const listTodayAppointments = async (req, res) => {
       tenantId: req.tenantId,
       date: formatKsaDate(),
       status: { $in: ["Booked", "Completed", "Cancelled"] },
+      childName: NOT_PADDING,
     })
       .populate("customerId", "phone")
       .select(POS_APPOINTMENT_SELECT)
@@ -952,7 +954,7 @@ const UNPAID_LOOKBACK_DAYS = 60;
 const listAppointmentsHistory = async (req, res) => {
   try {
     const q = String(req.query.q || "").trim().slice(0, 40);
-    const query = { tenantId: req.tenantId, status: { $in: ["Booked", "Completed", "Cancelled"] } };
+    const query = { tenantId: req.tenantId, status: { $in: ["Booked", "Completed", "Cancelled"] }, $and: [{ childName: NOT_PADDING }] };
     let date = "";
     const unpaid = req.query.unpaid === "1";
     if (unpaid) {

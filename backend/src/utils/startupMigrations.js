@@ -178,12 +178,23 @@ const compressStoredLogos = async () => {
   return saved;
 };
 
+const cleanupPaddingBlocks = async () => {
+  const { cleanupOrphanPaddingBlocks } = require("./paddingBlocks");
+  const tenants = await Tenant.find({}).select("settings.slotDuration").lean();
+  const slotStepByTenant = new Map(tenants.map((tenant) => [String(tenant._id), tenant.settings?.slotDuration || 30]));
+  const result = await cleanupOrphanPaddingBlocks({ slotStepByTenant });
+  if (result.cancelled || result.orphans) {
+    console.log(`🧹 أوقات الاحتياط: حُذف ${result.cancelled} ملغي و${result.orphans} معلّق بلا موعد.`);
+  }
+};
+
 const runStartupMigrations = async () => {
   for (const migration of [
     migratePaymentAndTaxSettings,
     hashLegacyBarberPins,
     upgradeStoredSecrets,
     compressStoredLogos,
+    cleanupPaddingBlocks,
   ]) {
     try {
       await migration();

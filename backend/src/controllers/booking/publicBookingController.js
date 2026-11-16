@@ -327,6 +327,7 @@ const createAppointment = async (req, res) => {
     });
 
     let newAppointments;
+    let createdPaddingIds = [];
     const session = await mongoose.startSession();
     try {
       await session.withTransaction(async () => {
@@ -360,7 +361,8 @@ const createAppointment = async (req, res) => {
             paddingPointer = getNextTimeSlot(paddingPointer, slotStep);
           }
         }
-        await Appointment.insertMany(paddingBlocksToCreate, { session });
+        const insertedPadding = await Appointment.insertMany(paddingBlocksToCreate, { session });
+        createdPaddingIds = insertedPadding.map((block) => block._id);
       });
     } finally {
       await session.endSession();
@@ -403,6 +405,8 @@ const createAppointment = async (req, res) => {
           req,
         });
       } catch (paymentError) {
+        // أوقات الاحتياط تُحذف مع الحجز الذي تعذر دفع عربونه، لا تُلغى فتظهر كمواعيد
+        if (createdPaddingIds.length) await Appointment.deleteMany({ _id: { $in: createdPaddingIds } });
         await Appointment.updateMany(
           { _id: { $in: newAppointments.map((appointment) => appointment._id) } },
           {

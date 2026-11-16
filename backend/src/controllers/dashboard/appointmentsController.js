@@ -3,6 +3,7 @@ const Appointment = require("../../models/Appointment");
 const Customer = require("../../models/Customer");
 const { sendReminderMessage } = require("../../utils/whatsapp");
 const { buildAppointmentHistoryParams } = require("../../utils/appointmentHistory");
+const { excludePadding } = require("../../utils/paddingBlocks");
 
 // ==========================================
 // 🛠️ دالة مساعدة لتجهيز المواعيد للواجهة
@@ -19,7 +20,8 @@ const mapAppointmentForFrontend = (app) => {
 // 3. جلب أحدث 200 موعد قادم للإدارة
 const getAllUpcomingAppointments = async (req, res) => {
   try {
-    const appointments = await Appointment.find({ tenantId: req.tenantId })
+    // أوقات الاحتياط بعد المواعيد الطويلة ليست مواعيد، فلا تظهر
+    const appointments = await Appointment.find(excludePadding({ tenantId: req.tenantId }))
       .populate("customerId", "phone parentName children")
       .sort({ date: -1, timeSlot: -1 })
       .limit(200)
@@ -42,7 +44,8 @@ const getAppointmentHistory = async (req, res) => {
   }
 
   try {
-    const { query, customer, sort, page, limit } = options;
+    const { customer, sort, page, limit } = options;
+    const query = excludePadding(options.query);
     if (customer) {
       const matchingCustomers = await Customer.find({ tenantId: req.tenantId, phone: customer })
         .select("_id")

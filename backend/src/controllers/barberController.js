@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Appointment = require("../models/Appointment");
+const { releasePaddingBlocks } = require("../utils/paddingBlocks");
 const Tenant = require("../models/Tenant");
 const Customer = require("../models/Customer");
 const Barber = require("../models/Barber");
@@ -164,6 +165,12 @@ const updateAppointmentStatus = async (req, res) => {
     const previousStatus = updatedAppointment.status;
     updatedAppointment.set(updateData);
     await updatedAppointment.save();
+
+    // الإلغاء يحرر أوقات الاحتياط بعد الموعد الطويل، وإلا بقيت محجوزة
+    if (status === "Cancelled" && previousStatus !== "Cancelled") {
+      const settings = await Tenant.findById(req.tenantId).select("settings.slotDuration").lean();
+      await releasePaddingBlocks(updatedAppointment, settings?.settings?.slotDuration || 30);
+    }
 
     let tenant;
     if (
