@@ -12,7 +12,8 @@ const PaymentScreen = () => {
     const [discount, setDiscount] = useState({ isActive: false, percentage: 0, name: '' });
     const [isLoadingPricing, setIsLoadingPricing] = useState(true);
 
-    const [isAnnual, setIsAnnual] = useState(false);
+    // الاشتراك سنوي فقط (الخادم يفرض ذلك أيضاً)
+    const isAnnual = true;
     const [selectedPlanId, setSelectedPlanId] = useState('Pro');
     const [paymentMode, setPaymentMode] = useState('transfer');
 
@@ -279,21 +280,7 @@ const PaymentScreen = () => {
                         )}
                         <h2 className="text-3xl font-black mb-6">اختر باقتك 🚀</h2>
 
-                        {/* أزرار التبديل (شهري / سنوي) */}
-                        <div className="bg-slate-800 p-1.5 rounded-2xl flex items-center gap-1 border border-slate-700 mb-6">
-                            <button
-                                onClick={() => setIsAnnual(false)}
-                                className={`flex-1 py-2.5 rounded-xl font-black text-xs transition-all ${!isAnnual ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-white'}`}
-                            >
-                                شهري
-                            </button>
-                            <button
-                                onClick={() => setIsAnnual(true)}
-                                className={`flex-1 py-2.5 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 ${isAnnual ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-white'}`}
-                            >
-                                سنوي <span className="text-[9px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded-md">وفر أكثر!</span>
-                            </button>
-                        </div>
+                        <p className="-mt-3 mb-6 text-xs font-bold text-slate-400">الاشتراك سنوي بسعر 10 أشهر بدل 12.</p>
 
                         <div className="space-y-4">
                             {dynamicPlans.map(plan => (

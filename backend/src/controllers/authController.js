@@ -42,11 +42,13 @@ const hashResetToken = (token) =>
 const VALID_PLANS = ["Pro", "Premium"];
 const VALID_BILLING_CYCLES = ["monthly", "annual"];
 
-const normalizeSubscriptionRequest = (plan, billingCycle) => {
+// الاشتراكات الجديدة سنوية فقط؛ "شهري" يبقى للتفعيل اليدوي من لوحة السوبر أدمن.
+// honorPaidCycle: دفعة مكتملة لدى البوابة تُحترم مدتها كما دُفعت (مبلغها يُطابق بعدها)
+const normalizeSubscriptionRequest = (plan, billingCycle, { honorPaidCycle = false } = {}) => {
   const normalizedPlan = VALID_PLANS.includes(plan) ? plan : null;
-  const normalizedBillingCycle = VALID_BILLING_CYCLES.includes(billingCycle)
+  const normalizedBillingCycle = honorPaidCycle && VALID_BILLING_CYCLES.includes(billingCycle)
     ? billingCycle
-    : "monthly";
+    : "annual";
 
   if (!normalizedPlan) return null;
   return { plan: normalizedPlan, billingCycle: normalizedBillingCycle };
@@ -220,6 +222,7 @@ const verifyPaymentAndActivate = async (req, res) => {
       const normalized = normalizeSubscriptionRequest(
         metadata.plan,
         metadata.billingCycle,
+        { honorPaidCycle: true },
       );
       if (!normalized) {
         return res

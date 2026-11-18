@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { Check, ExternalLink } from 'lucide-react';
+import { Check } from 'lucide-react';
 import API from '../services/api';
 
 // ألوان الصفحة: أخضر بترولي رسمي مع لمسة نحاسية، على خلفية فاتحة باردة
@@ -76,7 +76,6 @@ const SectionHeading = ({ id, title, lead }) => (
 );
 
 const LandingScreen = () => {
-    const [isAnnual, setIsAnnual] = useState(false);
     const [stats, setStats] = useState({ salons: 0, appointments: 0, customers: 0 });
     const [pricing, setPricing] = useState({ pro: 99, premium: 199 });
     const [discount, setDiscount] = useState({ isActive: false, percentage: 0, name: '' });
@@ -100,7 +99,8 @@ const LandingScreen = () => {
     const priceFor = (planId) => {
         if (planId === 'free') return { final: 0, base: 0 };
         const monthly = toSafeNumber(pricing?.[planId]);
-        const base = isAnnual ? monthly * 10 : monthly;
+        // الاشتراك سنوي فقط، بسعر 10 أشهر
+        const base = monthly * 10;
         const final = discount?.isActive ? base * (1 - toSafeNumber(discount.percentage) / 100) : base;
         return { final: Math.round(final), base };
     };
@@ -153,21 +153,7 @@ const LandingScreen = () => {
                                         {discount.name ? `${discount.name}: ` : ''}خصم {toSafeNumber(discount.percentage)}% على الباقات المدفوعة
                                     </p>
                                 )}
-                                <SectionHeading id="pricing-title" title="الباقات" lead="ابدأ بالباقة المجانية، وانتقل إلى باقة مدفوعة عندما تحتاج الأتمتة والتسويق." />
-                            </div>
-                            <div role="group" aria-label="مدة الاشتراك" className="inline-flex rounded-md border bg-white p-1" style={{ borderColor: C.line }}>
-                                {[[false, 'شهري'], [true, 'سنوي، بسعر 10 أشهر']].map(([annual, label]) => (
-                                    <button
-                                        key={label}
-                                        type="button"
-                                        aria-pressed={isAnnual === annual}
-                                        onClick={() => setIsAnnual(annual)}
-                                        className="rounded px-4 py-2 text-sm font-semibold transition-colors"
-                                        style={isAnnual === annual ? { background: C.ink, color: '#fff' } : { color: C.muted }}
-                                    >
-                                        {label}
-                                    </button>
-                                ))}
+                                <SectionHeading id="pricing-title" title="الباقات" lead="ابدأ مجاناً." />
                             </div>
                         </div>
 
@@ -191,7 +177,7 @@ const LandingScreen = () => {
                                             )}
                                             <span className="text-4xl font-bold tabular-nums" style={{ fontFamily: HEADING_FONT }}>{formatNumber(price.final)}</span>
                                             <span className="text-sm" style={{ color: C.muted }}>
-                                                {plan.id === 'free' ? 'ريال' : isAnnual ? 'ريال سنوياً' : 'ريال شهرياً'}
+                                                {plan.id === 'free' ? 'ريال' : 'ريال سنوياً'}
                                             </span>
                                         </p>
                                         <ul className="mt-6 flex-1 space-y-3 border-t pt-6 text-[15px]" style={{ borderColor: C.line }}>
@@ -221,16 +207,10 @@ const LandingScreen = () => {
                 </main>
 
                 <footer className="border-t" style={{ borderColor: C.line }}>
-                    <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm md:flex-row md:items-center md:justify-between md:px-6" style={{ color: C.muted }}>
-                        <p>© {new Date().getFullYear()} مِقَص. جميع الحقوق محفوظة.</p>
-                        <div className="flex flex-wrap gap-5">
-                            <Link to="/login" className="hover:text-[#14211F]">دخول الصالونات</Link>
-                            <Link to="/register" className="hover:text-[#14211F]">إنشاء حساب</Link>
-                            <a href="https://whatsi.ihussam.dev" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-[#14211F]">
-                                Whatsi <ExternalLink size={13} aria-hidden="true" />
-                            </a>
-                        </div>
-                    </div>
+                    <nav aria-label="روابط التذييل" className="mx-auto flex max-w-6xl flex-wrap justify-center gap-6 px-4 py-8 text-sm font-semibold md:px-6" style={{ color: C.muted }}>
+                        <Link to="/register" className="hover:text-[#14211F]">إنشاء حساب</Link>
+                        <Link to="/login" className="hover:text-[#14211F]">دخول الصالونات</Link>
+                    </nav>
                 </footer>
             </div>
         </MotionConfig>
