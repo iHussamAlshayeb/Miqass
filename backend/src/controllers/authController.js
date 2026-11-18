@@ -1,6 +1,4 @@
 const Tenant = require("../models/Tenant");
-const Barber = require("../models/Barber");
-const Service = require("../models/Service");
 const PromoCode = require("../models/PromoCode");
 const SystemSettings = require("../models/SystemSettings");
 
@@ -148,27 +146,11 @@ const registerTenant = async (req, res) => {
       subscription: { plan: "Free", status: "Active" },
       // الصالونات الجديدة: الكشك يعمل على الأجهزة المفعّلة فقط
       kioskLockEnabled: true,
+      // الحلاقون والخدمات وساعات العمل يدخلها المالك في التهيئة الأولى قبل أول حجز
+      onboarding: { required: true, completedAt: null },
     });
 
     await newTenant.save();
-
-    try {
-      await Promise.all([
-        Barber.create([
-          { tenantId: newTenant._id, name: "كرسي 1", pin: "0000" },
-          { tenantId: newTenant._id, name: "كرسي 2", pin: "1111" },
-        ]),
-        Service.create({
-          tenantId: newTenant._id,
-          name: "حلاقة أطفال",
-          price: 30,
-          duration: 30,
-          category: "عام",
-        }),
-      ]);
-    } catch (seedError) {
-      console.error("⚠️ خطأ بسيط في حقن البيانات الافتراضية:", seedError);
-    }
 
     sendWelcomeEmail(
       newTenant.email,

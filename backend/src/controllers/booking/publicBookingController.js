@@ -1,5 +1,6 @@
 // الحجز العام والكشك: الأوقات المتاحة وإنشاء الموعد
 const { applyBarberServicePrices } = require("../../utils/servicePricing");
+const { SETUP_PENDING_CODE, SETUP_PENDING_MESSAGE, isOnboardingPending } = require("../../utils/onboarding");
 const Appointment = require("../../models/Appointment");
 const Tenant = require("../../models/Tenant");
 const Customer = require("../../models/Customer");
@@ -61,9 +62,12 @@ const createAppointment = async (req, res) => {
     }
 
     const tenant = await Tenant.findById(tenantId)
-      .select("settings subscription paymentSettings deletedAt kioskTokenVersion kioskLockEnabled")
+      .select("settings subscription paymentSettings deletedAt kioskTokenVersion kioskLockEnabled onboarding")
       .lean();
     if (!tenant) return res.status(404).json({ message: "الصالون غير موجود" });
+    if (isOnboardingPending(tenant)) {
+      return res.status(403).json({ message: SETUP_PENDING_MESSAGE, code: SETUP_PENDING_CODE });
+    }
 
     // الكشك خدمة داخلية: حجوزاته (الحلاقة المباشرة والحجز المتأخر) تتطلب جهازاً مفعّلاً من لوحة التحكم
     if (

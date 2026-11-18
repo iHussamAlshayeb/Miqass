@@ -59,6 +59,7 @@ app.use("/api/products", require("./routes/productsRoutes"));
 app.use("/api/services", require("./routes/servicesRoutes"));
 app.use("/api/expenses", require("./routes/expensesRoutes"));
 app.use("/api/auth", require("./routes/authRoutes"));
+app.use("/api/onboarding", require("./routes/onboardingRoutes"));
 app.use("/api/admin", require("./routes/superAdminRoutes"));
 app.use("/api/public", require("./routes/publicRoutes"));
 app.use("/api/whatsapp", require("./routes/whatsappRoutes"));

@@ -39,6 +39,14 @@ const tenantSchema = new mongoose.Schema(
     posActivationCodeHash: { type: String, default: "", select: false },
     posActivationCodeExpiresAt: { type: Date, default: null },
     posActivationFailures: { type: Number, default: 0 },
+    // التهيئة الأولى بعد التسجيل: الصالونات الجديدة فقط (required=true) تُلزم بإكمالها قبل استقبال الحجوزات.
+    // الصالونات القديمة بلا قيمة فلا تتأثر.
+    onboarding: {
+      required: { type: Boolean },
+      completedAt: { type: Date, default: null },
+      // خطوات أكّدها المالك صراحةً (مثل ساعات العمل التي لها قيم افتراضية)
+      steps: { type: [String], default: undefined },
+    },
     // دليل إعداد نقطة البيع في لوحة التحكم: أخفاه المالك نهائياً
     posSetupGuideDismissedAt: { type: Date, default: null },
 

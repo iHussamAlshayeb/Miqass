@@ -5,6 +5,7 @@ const Service = require("../models/Service");
 const Review = require("../models/Review");
 const { normalizeBarberLeaves } = require("../utils/barberLeave");
 const { publicLogoUrl } = require("../utils/logoImage");
+const { SETUP_PENDING_CODE, SETUP_PENDING_MESSAGE, isOnboardingPending } = require("../utils/onboarding");
 
 // قائمة سماح: هذا المسار عام (صفحة الحجز والكشك وبوابة الحلاق)،
 // فلا يُرجع إلا ما تحتاجه هذه الصفحات. أي حقل جديد في Tenant يبقى مخفياً افتراضياً.
@@ -42,13 +43,19 @@ const getTenantBySlug = async (req, res) => {
       slug,
       "subscription.status": "Active",
     })
-      .select(PUBLIC_TENANT_FIELDS)
+      .select(`${PUBLIC_TENANT_FIELDS} onboarding`)
       .lean();
 
     if (!tenant)
       return res
         .status(404)
         .json({ message: "الصالون غير موجود أو أن اشتراكه منتهي." });
+
+    // صفحة الحجز لا تُفتح قبل أن يكمل المالك التهيئة الأولى
+    if (isOnboardingPending(tenant)) {
+      return res.status(403).json({ message: SETUP_PENDING_MESSAGE, code: SETUP_PENDING_CODE });
+    }
+    delete tenant.onboarding;
 
     // رقم التواصل العام: المخصص في الإعدادات، وإلا جوال المالك (يُرسل أصلاً في رسائل واتساب للعملاء)
     tenant.contactPhone = tenant.settings?.contactPhone || tenant.ownerPhone || "";

@@ -8,6 +8,7 @@ const { hashPin, isValidPin, normalizePinInput } = require("../../utils/barberPi
 const { compressLogoDataUri, isDataUriLogo, publicLogoUrl } = require("../../utils/logoImage");
 const { DEFAULT_TEMPLATES, getTemplates, validateTemplates } = require("../../utils/whatsappTemplates");
 const { normalizeBarberLeaves } = require("../../utils/barberLeave");
+const { isOnboardingPending } = require("../../utils/onboarding");
 const { normalizeServicePrices, publicServicePrices, toPrice } = require("../../utils/servicePricing");
 
 // لوحة التحكم لا تحتاج المفتاح نفسه ولا أسرار الـ webhook
@@ -82,6 +83,7 @@ const getBarberSettings = async (req, res) => {
       barbers: barbersData,
       services: services,
       taxNumber: tenant.taxSettings?.taxNumber || "",
+      onboarding: { pending: isOnboardingPending(tenant) },
     });
   } catch (error) {
     res.status(500).json({ message: "خطأ في جلب الإعدادات" });

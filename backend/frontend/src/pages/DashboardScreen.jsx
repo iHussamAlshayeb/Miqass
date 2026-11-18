@@ -5,6 +5,7 @@ import { disconnectOneSignal } from '../services/onesignal';
 import * as XLSX from 'xlsx';
 import TourGuide from '../components/dashboard/TourGuide';
 import PosSetupGuide from '../components/dashboard/PosSetupGuide';
+import OnboardingWizard from '../components/onboarding/OnboardingWizard';
 import {
     BadgePercent,
     ExternalLink,
@@ -94,6 +95,8 @@ const DashboardScreen = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [selectedDate, setSelectedDate] = useState(getLocalDate());
     const [isLoading, setIsLoading] = useState(true);
+    // صالون جديد لم يكمل التهيئة الأولى: تظهر خطوات التجهيز بدل لوحة التحكم
+    const [onboardingPending, setOnboardingPending] = useState(false);
     const [apiStatus, setApiStatus] = useState('CHECKING');
 
     const [appointments, setAppointments] = useState([]);
@@ -183,6 +186,7 @@ const DashboardScreen = () => {
             try {
                 const settingsRes = await API.get('/appointments/settings');
                 if (settingsRes.data) {
+                    setOnboardingPending(settingsRes.data.onboarding?.pending === true);
                     setSettings(prev => ({ ...prev, ...(settingsRes.data.settings || settingsRes.data) }));
                     setSubscription(settingsRes.data.subscription);
                     setSlug(settingsRes.data.slug);
@@ -335,6 +339,10 @@ const DashboardScreen = () => {
     const openAppointmentCheckout = (appointment) => {
         navigate(`/pos?appointment=${appointment._id}`);
     };
+
+    if (onboardingPending) {
+        return <OnboardingWizard onComplete={() => window.location.replace('/dashboard')} onLogout={clearSession} />;
+    }
 
     if (isLoading && !appointments.length && !salonName) {
         return (

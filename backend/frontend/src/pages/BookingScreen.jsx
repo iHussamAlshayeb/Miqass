@@ -203,6 +203,7 @@ const BookingScreen = () => {
     const [tenantData, setTenantData] = useState(null);
     const [isTenantLoading, setIsTenantLoading] = useState(true);
     const [tenantError, setTenantError] = useState('');
+    const [isSetupPending, setIsSetupPending] = useState(false);
     const [expandedReviewIdx, setExpandedReviewIdx] = useState(null);
     const [selectedDate, setSelectedDate] = useState(getLocalDate());
     const [availableSlots, setAvailableSlots] = useState([]);
@@ -267,8 +268,11 @@ const BookingScreen = () => {
                 }
                 if (tenant.settings.maxBookingDate) setMaxDate(new Date(tenant.settings.maxBookingDate));
                 if (tenant.settings.closedDates) setClosedDatesList(tenant.settings.closedDates.map(dateStr => new Date(dateStr)));
-            } catch {
-                setTenantError('عذراً، هذا الصالون غير موجود أو الرابط غير صحيح.');
+            } catch (err) {
+                if (err.response?.data?.code === 'SALON_SETUP_PENDING') setIsSetupPending(true);
+                setTenantError(err.response?.data?.code === 'SALON_SETUP_PENDING'
+                    ? err.response.data.message
+                    : 'عذراً، هذا الصالون غير موجود أو الرابط غير صحيح.');
             } finally {
                 setIsTenantLoading(false);
             }
@@ -494,6 +498,16 @@ const BookingScreen = () => {
     const activeThemeColor = getSelectedBarberColor(availableBarbers, selectedChair, brandPrimary, brandSecondary);
 
     if (isTenantLoading) return <BookingSkeleton />;
+
+    if (tenantError && isSetupPending) {
+        return (
+            <div dir="rtl" className="flex min-h-screen flex-col items-center justify-center bg-[#F6F7F5] p-6 text-center font-arabic text-[#14211F]">
+                <img src="/default-logo.png?v=2" alt="" width="64" height="64" className="h-16 w-16 rounded-2xl border border-[#D8DFDB]" />
+                <h1 className="mt-5 text-xl font-bold">صفحة الحجز قيد التجهيز</h1>
+                <p className="mt-2 max-w-sm text-sm leading-7 text-[#56635F]">{tenantError}</p>
+            </div>
+        );
+    }
 
     if (tenantError) {
         return (
