@@ -214,7 +214,7 @@ const LandingScreen = () => {
                             })}
                         </div>
                         <p className="mt-6 text-sm leading-7" style={{ color: C.muted }}>
-                            الأسعار بالريال السعودي. رسوم الخدمات المرتبطة مثل ميسر وZakaty وWhatsi تُدفع لمزود الخدمة مباشرة ولا تشملها باقات مقص.
+                            الأسعار بالريال السعودي.
                         </p>
                     </section>
 
