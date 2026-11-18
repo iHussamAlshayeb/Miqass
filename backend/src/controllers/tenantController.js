@@ -67,21 +67,25 @@ const getTenantBySlug = async (req, res) => {
       provider: "moyasar",
     };
 
-    const [barbers, services, reviews] = await Promise.all([
+    const reviewFilter = {
+      tenantId: tenant._id,
+      rating: { $gte: 4 },
+      comment: { $exists: true, $ne: "" },
+    };
+    const [barbers, services, reviews, reviewsTotal] = await Promise.all([
       Barber.find({ tenantId: tenant._id, isActive: { $ne: false } })
         .select("name +pin isActive leaves iconColor servicePrices")
         .lean(),
       Service.find({ tenantId: tenant._id, isActive: true })
         .select("name description price duration category")
         .lean(),
-      Review.find({
-        tenantId: tenant._id,
-        rating: { $gte: 4 },
-        comment: { $exists: true, $ne: "" },
-      })
+      // آخر 30 تقييماً لشريط "قالوا عن الصالون"، والعدد الكلي يُعرض في رأس الصفحة
+      Review.find(reviewFilter)
         .select("customerName rating comment createdAt")
         .sort({ createdAt: -1 })
+        .limit(30)
         .lean(),
+      Review.countDocuments(reviewFilter),
     ]);
 
     const safeBarbers = barbers.map((b) => ({
@@ -93,7 +97,7 @@ const getTenantBySlug = async (req, res) => {
       servicePrices: publicServicePrices(b),
     }));
 
-    res.status(200).json({ tenant, barbers: safeBarbers, services, reviews });
+    res.status(200).json({ tenant, barbers: safeBarbers, services, reviews, reviewsTotal });
   } catch (error) {
     res.status(500).json({ message: "حدث خطأ في الخادم" });
   }

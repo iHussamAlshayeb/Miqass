@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import API from '../services/api';
 import DatePicker from 'react-datepicker';
@@ -137,6 +137,66 @@ const BookingTicket = ({ ticket, accent, ready, hasDeposit, onContinue }) => (
     </div>
 );
 
+/**
+ * شريط تقييمات يتحرك باستمرار ويتكرر بلا نهاية.
+ * يتوقف مؤقتاً عند المرور أو اللمس أو فتح تقييم طويل ليُقرأ، ثم يكمل وحده.
+ * مع تفضيل "تقليل الحركة" في الجهاز يصبح شريطاً عادياً يُسحب باليد.
+ */
+const ReviewCard = ({ review, expanded, onToggle, hidden }) => (
+    <figure aria-hidden={hidden || undefined}
+        className="reviews-marquee__card flex w-[268px] shrink-0 flex-col rounded-[18px] border bg-white p-4"
+        style={{ borderColor: INK.line }}>
+        <div className="flex gap-0.5 text-[11px] text-amber-500" aria-label={`${review.rating} من 5`}>
+            {[...Array(review.rating)].map((_, i) => <FaStar key={i} />)}
+        </div>
+        <blockquote className={`mt-2 flex-1 text-sm leading-6 ${expanded ? '' : 'line-clamp-3'}`}>{review.comment}</blockquote>
+        <figcaption className="mt-3 flex items-center justify-between text-xs" style={{ color: INK.muted }}>
+            <span className="font-semibold">{review.customerName || 'عميل'}</span>
+            {review.comment?.length > 90 && (
+                <button type="button" tabIndex={hidden ? -1 : undefined} onClick={onToggle} className="font-bold underline underline-offset-4" style={{ color: INK.ink }}>
+                    {expanded ? 'عرض أقل' : 'اقرأ المزيد'}
+                </button>
+            )}
+        </figcaption>
+    </figure>
+);
+
+const ReviewsMarquee = ({ reviews, expandedIdx, onToggle }) => {
+    const [touchPaused, setTouchPaused] = useState(false);
+    const resumeTimer = useRef(null);
+    useEffect(() => () => clearTimeout(resumeTimer.current), []);
+
+    // تكرار القائمة حتى يملأ الشريط الشاشة مهما قل عدد التقييمات، ثم نسخة ثانية للدوران المتصل
+    const minCards = 8;
+    const repeats = Math.max(1, Math.ceil(minCards / reviews.length));
+    const loop = Array.from({ length: repeats }, () => reviews).flat();
+    const seconds = Math.max(loop.length * 6, 30);
+    const paused = touchPaused || expandedIdx !== null;
+
+    const pauseForTouch = () => {
+        clearTimeout(resumeTimer.current);
+        setTouchPaused(true);
+    };
+    const resumeLater = () => {
+        clearTimeout(resumeTimer.current);
+        resumeTimer.current = setTimeout(() => setTouchPaused(false), 2500);
+    };
+
+    return (
+        <div className="reviews-marquee -mx-4" onPointerDown={pauseForTouch} onPointerUp={resumeLater} onPointerCancel={resumeLater}>
+            <div className="reviews-marquee__track" data-paused={paused || undefined} style={{ animationDuration: `${seconds}s` }}>
+                {[0, 1].map((copy) => loop.map((review, index) => {
+                    const idx = index % reviews.length;
+                    return (
+                        <ReviewCard key={`${copy}-${index}`} review={review} hidden={copy === 1 || index >= reviews.length}
+                            expanded={expandedIdx === idx} onToggle={() => onToggle(idx)} />
+                    );
+                }))}
+            </div>
+        </div>
+    );
+};
+
 const BookingScreen = () => {
     const { slug } = useParams();
 
@@ -192,17 +252,17 @@ const BookingScreen = () => {
         const fetchTenant = async () => {
             try {
                 const res = await API.get(`/tenants/${slug}`);
-                const { tenant, barbers, services, reviews } = res.data;
+                const { tenant, barbers, services, reviews, reviewsTotal } = res.data;
                 const activeBarbers = barbers ? barbers.filter(b => b.isActive !== false) : [];
                 const fullTenantData = { ...tenant, barbers: activeBarbers, services };
                 setTenantData(fullTenantData);
                 if (activeBarbers && activeBarbers.length > 0) setSelectedChair(activeBarbers[0].name);
                 else setSelectedChair('');
                 if (reviews && reviews.length > 0) {
-                    setReviewsCount(reviews.length);
+                    setReviewsCount(reviewsTotal ?? reviews.length);
                     const filteredReviews = reviews
                         .filter(r => r.rating >= 4 && r.comment && r.comment.trim() !== '')
-                        .slice(0, 5);
+                        .slice(0, 20);
                     setTopReviews(filteredReviews);
                 }
                 if (tenant.settings.maxBookingDate) setMaxDate(new Date(tenant.settings.maxBookingDate));
@@ -687,29 +747,13 @@ const BookingScreen = () => {
                     </section>
 
                     {topReviews.length > 0 && (
-                        <section>
-                            <h2 className="mb-3 text-lg font-bold" style={{ fontFamily: DISPLAY_FONT }}>قالوا عن الصالون</h2>
-                            <div className="hide-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
-                                {topReviews.map((review, idx) => {
-                                    const isExpanded = expandedReviewIdx === idx;
-                                    return (
-                                        <figure key={idx} className="flex w-[260px] shrink-0 snap-start flex-col rounded-[18px] border bg-white p-4" style={{ borderColor: INK.line }}>
-                                            <div className="flex gap-0.5 text-[11px] text-amber-500" aria-label={`${review.rating} من 5`}>
-                                                {[...Array(review.rating)].map((_, i) => <FaStar key={i} />)}
-                                            </div>
-                                            <blockquote className={`mt-2 flex-1 text-sm leading-6 ${isExpanded ? '' : 'line-clamp-3'}`}>{review.comment}</blockquote>
-                                            <figcaption className="mt-3 flex items-center justify-between text-xs" style={{ color: INK.muted }}>
-                                                <span className="font-semibold">{review.customerName || 'عميل'}</span>
-                                                {review.comment?.length > 90 && (
-                                                    <button type="button" onClick={() => setExpandedReviewIdx(isExpanded ? null : idx)} className="font-bold underline underline-offset-4" style={{ color: INK.ink }}>
-                                                        {isExpanded ? 'عرض أقل' : 'اقرأ المزيد'}
-                                                    </button>
-                                                )}
-                                            </figcaption>
-                                        </figure>
-                                    );
-                                })}
-                            </div>
+                        <section aria-labelledby="reviews-title">
+                            <h2 id="reviews-title" className="mb-3 text-lg font-bold" style={{ fontFamily: DISPLAY_FONT }}>قالوا عن الصالون</h2>
+                            <ReviewsMarquee
+                                reviews={topReviews}
+                                expandedIdx={expandedReviewIdx}
+                                onToggle={(idx) => setExpandedReviewIdx(expandedReviewIdx === idx ? null : idx)}
+                            />
                         </section>
                     )}
 

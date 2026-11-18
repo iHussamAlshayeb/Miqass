@@ -46,11 +46,12 @@ const fullTenant = {
 const leanChain = (value) => ({
   select() { return this; },
   sort() { return this; },
+  limit() { return this; },
   async lean() { return value; },
 });
 
 test("public tenant endpoint exposes only allow-listed fields", async () => {
-  const originals = [Tenant.findOne, Barber.find, Service.find, Review.find];
+  const originals = [Tenant.findOne, Barber.find, Service.find, Review.find, Review.countDocuments];
   let filter;
   Tenant.findOne = (query) => {
     filter = query;
@@ -63,6 +64,7 @@ test("public tenant endpoint exposes only allow-listed fields", async () => {
   Barber.find = () => leanChain([{ _id: "b1", name: "محمد", pin: "$2a$10$x", leaves: [] }]);
   Service.find = () => leanChain([]);
   Review.find = () => leanChain([]);
+  Review.countDocuments = async () => 0;
 
   try {
     const res = {
@@ -87,6 +89,7 @@ test("public tenant endpoint exposes only allow-listed fields", async () => {
     assert.equal(res.body.tenant.paymentSettings.depositAmount, 20);
     assert.equal(res.body.barbers[0].hasPin, true);
     assert.equal(res.body.tenant.contactPhone, "0551112222", "custom public contact number");
+    assert.equal(res.body.reviewsTotal, 0);
 
     // بدون رقم تواصل مخصص: يُستخدم جوال المالك (يُرسل أصلاً للعملاء في رسائل واتساب)
     delete fullTenant.settings.contactPhone;
@@ -94,6 +97,6 @@ test("public tenant endpoint exposes only allow-listed fields", async () => {
     assert.equal(res.body.tenant.contactPhone, "0550000000");
     assert.equal(res.body.tenant.ownerPhone, undefined);
   } finally {
-    [Tenant.findOne, Barber.find, Service.find, Review.find] = originals;
+    [Tenant.findOne, Barber.find, Service.find, Review.find, Review.countDocuments] = originals;
   }
 });

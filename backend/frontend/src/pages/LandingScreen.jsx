@@ -215,7 +215,6 @@ const LandingScreen = () => {
     const [stats, setStats] = useState({ salons: 0, appointments: 0, customers: 0 });
     const [pricing, setPricing] = useState({ pro: 99, premium: 199 });
     const [discount, setDiscount] = useState({ isActive: false, percentage: 0, name: '' });
-    const [clients, setClients] = useState([]);
 
     useEffect(() => {
         API.get('/public/stats')
@@ -230,9 +229,6 @@ const LandingScreen = () => {
                 if (res.data?.pricing) setPricing(res.data.pricing);
                 if (res.data?.discount) setDiscount(res.data.discount);
             })
-            .catch(() => {});
-        API.get('/public/top-clients')
-            .then((res) => setClients(Array.isArray(res.data) ? res.data.slice(0, 8) : []))
             .catch(() => {});
     }, []);
 
@@ -297,11 +293,10 @@ const LandingScreen = () => {
                         <HeroPreview />
                     </section>
 
-                    {(hasStats || clients.length > 0) && (
+                    {hasStats && (
                         <section aria-label="مقص بالأرقام" className="border-y bg-white" style={{ borderColor: C.line }}>
                             <div className="mx-auto max-w-6xl px-4 py-10 md:px-6">
-                                {hasStats && (
-                                    <dl className="grid gap-6 sm:grid-cols-3">
+                                <dl className="grid gap-6 sm:grid-cols-3">
                                         {[
                                             [stats.salons, 'صالون يستخدم مقص'],
                                             [stats.appointments, 'موعد أُدير عبر النظام'],
@@ -312,23 +307,7 @@ const LandingScreen = () => {
                                                 <dd className="mt-1 text-3xl font-bold tabular-nums" style={{ fontFamily: HEADING_FONT }}>{formatNumber(value)}</dd>
                                             </div>
                                         ))}
-                                    </dl>
-                                )}
-                                {clients.length > 0 && (
-                                    <div className={hasStats ? 'mt-10 border-t pt-8' : ''} style={{ borderColor: C.line }}>
-                                        <p className="text-sm font-semibold" style={{ color: C.muted }}>صالونات تستقبل حجوزاتها عبر مقص</p>
-                                        <ul className="mt-4 flex flex-wrap gap-3">
-                                            {clients.map((client) => (
-                                                <li key={client.id || client.slug}>
-                                                    <a href={`/${client.slug}`} className="flex items-center gap-2.5 rounded-md border px-3 py-2 text-sm font-semibold hover:bg-[#F6F7F5]" style={{ borderColor: C.line }}>
-                                                        {client.logo && <img src={client.logo} alt="" className="h-7 w-7 rounded object-cover" loading="lazy" />}
-                                                        {client.name}
-                                                    </a>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </div>
-                                )}
+                                </dl>
                             </div>
                         </section>
                     )}

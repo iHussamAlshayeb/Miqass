@@ -5,7 +5,6 @@ const rateLimit = require("../middlewares/rateLimit");
 const {
   getPlatformStats,
   getPublicPricing,
-  getTopClients,
 } = require("../controllers/publicController");
 const Tenant = require("../models/Tenant");
 
@@ -22,7 +21,6 @@ const publicLimiter = rateLimit({
 router.use(publicLimiter);
 router.get("/stats", getPlatformStats);
 router.get("/pricing", getPublicPricing);
-router.get("/top-clients", getTopClients);
 
 router.get("/tenant-meta/:slug", async (req, res) => {
   try {

@@ -1,5 +1,4 @@
 const Tenant = require("../models/Tenant");
-const { publicLogoUrl } = require("../utils/logoImage");
 const Appointment = require("../models/Appointment");
 const Customer = require("../models/Customer");
 const SystemSettings = require("../models/SystemSettings");
@@ -38,27 +37,5 @@ const getPublicPricing = async (req, res) => {
   }
 };
 
-const getTopClients = async (req, res) => {
-  try {
-    const topTenants = await Tenant.find({ "subscription.status": "Active" })
-      .sort({ invoiceCounter: -1 })
-      .limit(8)
-      .select("salonName slug branding.logoUrl")
-      .lean();
-
-    const formattedClients = topTenants.map((client) => ({
-      id: client._id,
-      name: client.salonName,
-      slug: client.slug,
-      logo:
-        publicLogoUrl(client.slug, client.branding?.logoUrl) ||
-        `https://ui-avatars.com/api/?name=${encodeURIComponent(client.salonName)}&background=3b82f6&color=fff&size=128`,
-    }));
-
-    res.status(200).json(formattedClients);
-  } catch (error) {
-    res.status(500).json({ message: "حدث خطأ داخلي" });
-  }
-};
-
-module.exports = { getPlatformStats, getPublicPricing, getTopClients };
+// قائمة الصوالين المشتركة لم تعد تُعرض للعامة (خصوصية المشتركين)
+module.exports = { getPlatformStats, getPublicPricing };

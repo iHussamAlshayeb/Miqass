@@ -54,3 +54,53 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* ==========================================
+   شريط "قالوا عن الصالون" المتحرك (صفحة الحجز)
+   ========================================== */
+.reviews-marquee {
+  overflow: hidden;
+  padding-block: 2px;
+  /* تلاشي الأطراف حتى يدخل التقييم ويخرج بنعومة */
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(to left, transparent, #000 8%, #000 92%, transparent);
+}
+
+.reviews-marquee__track {
+  display: flex;
+  width: max-content;
+  animation: reviews-marquee linear infinite;
+  will-change: transform;
+}
+
+/* هامش ثابت بعد كل بطاقة (بدل gap) حتى تتطابق النسختان فيكون الدوران بلا قفزة */
+.reviews-marquee__card {
+  margin-inline-end: 12px;
+}
+
+.reviews-marquee:hover .reviews-marquee__track,
+.reviews-marquee:focus-within .reviews-marquee__track,
+.reviews-marquee__track[data-paused] {
+  animation-play-state: paused;
+}
+
+/* الصفحة من اليمين لليسار: الشريط ينزاح يميناً فتدخل التقييمات من اليسار */
+@keyframes reviews-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reviews-marquee {
+    overflow-x: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+    padding-inline: 16px;
+  }
+  .reviews-marquee__track {
+    animation: none;
+  }
+  .reviews-marquee__card[aria-hidden="true"] {
+    display: none;
+  }
+}
