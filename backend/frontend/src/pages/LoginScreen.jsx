@@ -1,7 +1,19 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, LockKeyhole, LogIn, Mail } from 'lucide-react';
 import API from '../services/api';
+import AuthShell, { Field, Notice, PasswordInput, SubmitButton, TextLink } from '../components/auth/AuthShell';
+import { AUTH_COLORS as C, HEADING_FONT, inputClass, inputStyle } from '../components/auth/authTheme';
+
+const LoginAside = () => (
+    <div className="max-w-sm">
+        <p className="text-[1.6rem] font-bold leading-[1.6]" style={{ fontFamily: HEADING_FONT }}>
+            مواعيد اليوم، والكاشير، وعملاؤك في مكان واحد.
+        </p>
+        <p className="mt-4 text-sm leading-7 text-white/70">
+            سجّل الدخول لمتابعة صالونك من الجوال أو من جهاز الاستقبال.
+        </p>
+    </div>
+);
 
 const LoginScreen = () => {
     const [email, setEmail] = useState('');
@@ -20,88 +32,53 @@ const LoginScreen = () => {
             localStorage.setItem('token', response.data.token);
             navigate('/dashboard');
         } catch (err) {
-            setError(err.response?.data?.message || 'حدث خطأ أثناء تسجيل الدخول');
+            setError(err.response?.data?.message || 'تعذر تسجيل الدخول. تحقق من الاتصال وحاول مرة أخرى.');
         } finally {
             setIsLoading(false);
         }
     };
 
     return (
-        <main className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-arabic text-right selection:bg-blue-200" dir="rtl">
-            <section className="bg-white w-full max-w-md p-5 sm:p-6 rounded-lg shadow-sm border border-slate-100">
-                <Link to="/" className="inline-flex items-center gap-2 text-slate-500 hover:text-blue-700 transition-colors text-sm font-bold mb-8">
-                    <ArrowRight size={16} />
-                    الرئيسية
-                </Link>
+        <AuthShell
+            title="تسجيل الدخول"
+            subtitle="أدخل البريد وكلمة المرور الخاصين بحساب الصالون."
+            aside={<LoginAside />}
+            footer={<>ليس لديك حساب؟ <TextLink to="/register">أنشئ حساباً مجانياً</TextLink></>}
+        >
+            {error && <Notice>{error}</Notice>}
 
-                <div className="mb-8">
-                    <div className="w-11 h-11 rounded-lg bg-slate-900 text-white flex items-center justify-center mb-4">
-                        <LockKeyhole size={20} />
-                    </div>
-                    <h1 className="text-2xl font-black text-slate-800">بوابة الدخول</h1>
-                    <p className="text-slate-500 font-bold text-sm mt-2">أدخل بيانات صالونك للمتابعة إلى لوحة الإدارة.</p>
-                </div>
+            <form onSubmit={handleLogin} className="space-y-5">
+                <Field label="البريد الإلكتروني" htmlFor="login-email">
+                    <input
+                        id="login-email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        inputMode="email"
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        className={`${inputClass} text-left`}
+                        style={inputStyle}
+                        placeholder="name@salon.com"
+                        dir="ltr"
+                    />
+                </Field>
 
-                {error && (
-                    <div className="bg-red-50 text-red-600 p-4 rounded-lg mb-5 text-sm font-bold border border-red-100">
-                        {error}
-                    </div>
-                )}
-
-                <form onSubmit={handleLogin} className="space-y-5">
-                    <div>
-                        <label className="block text-sm font-black text-slate-600 mb-2">البريد الإلكتروني</label>
-                        <div className="relative">
-                            <input
-                                type="email"
-                                required
-                                value={email}
-                                onChange={(event) => setEmail(event.target.value)}
-                                className="w-full p-4 pl-11 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-400 focus:bg-white transition-all text-slate-700 font-bold"
-                                placeholder="admin@salon.com"
-                                dir="ltr"
-                            />
-                            <Mail size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                        </div>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-black text-slate-600 mb-2">كلمة المرور</label>
-                        <div className="relative">
-                            <input
-                                type="password"
-                                required
-                                value={password}
-                                onChange={(event) => setPassword(event.target.value)}
-                                className="w-full p-4 pl-11 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-400 focus:bg-white transition-all text-slate-700 font-bold"
-                                placeholder="••••••••"
-                                dir="ltr"
-                            />
-                            <LockKeyhole size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                        </div>
-                    </div>
-
-                    <div className="flex justify-start">
-                        <Link to="/forgot-password" className="text-xs font-bold text-slate-500 hover:text-blue-700 transition-colors">
+                <div>
+                    <div className="mb-1.5 flex items-baseline justify-between gap-3">
+                        <label htmlFor="login-password" className="text-sm font-semibold">كلمة المرور</label>
+                        <Link to="/forgot-password" className="text-xs font-medium underline-offset-4 hover:underline" style={{ color: C.muted }}>
                             نسيت كلمة المرور؟
                         </Link>
                     </div>
+                    <PasswordInput id="login-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+                </div>
 
-                    <button
-                        type="submit"
-                        disabled={isLoading}
-                        className="w-full bg-slate-900 text-white font-black py-4 rounded-lg hover:bg-slate-700 active:scale-95 transition-all disabled:opacity-70 mt-2 inline-flex items-center justify-center gap-2"
-                    >
-                        <LogIn size={17} />
-                        {isLoading ? 'جاري التحقق...' : 'دخول للوحة التحكم'}
-                    </button>
-                </form>
-
-                <p className="text-center mt-6 text-sm font-bold text-slate-500">
-                    ليس لديك حساب صالون؟ <Link to="/register" className="text-blue-700 hover:underline underline-offset-4">سجل مجاناً الآن</Link>
-                </p>
-            </section>
-        </main>
+                <div className="pt-1">
+                    <SubmitButton loading={isLoading} loadingText="جارٍ التحقق…">تسجيل الدخول</SubmitButton>
+                </div>
+            </form>
+        </AuthShell>
     );
 };
 

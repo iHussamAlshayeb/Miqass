@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, KeyRound, Save } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
 import API from '../services/api';
+import AuthShell, { Field, Notice, PasswordInput, SubmitButton, TextLink } from '../components/auth/AuthShell';
+import { HEADING_FONT } from '../components/auth/authTheme';
 
 const ResetPasswordScreen = () => {
     const { token } = useParams();
@@ -11,6 +12,7 @@ const ResetPasswordScreen = () => {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
+    const [done, setDone] = useState(false);
 
     const handleSubmit = async (event) => {
         event.preventDefault();
@@ -21,7 +23,7 @@ const ResetPasswordScreen = () => {
         }
 
         if (newPassword !== confirmPassword) {
-            setError('كلمتا المرور غير متطابقتين. الرجاء التأكد.');
+            setError('كلمتا المرور غير متطابقتين.');
             return;
         }
 
@@ -30,75 +32,37 @@ const ResetPasswordScreen = () => {
 
         try {
             await API.post(`/auth/reset-password/${token}`, { newPassword });
-            alert('تم تغيير كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول.');
-            navigate('/login');
+            setDone(true);
+            setTimeout(() => navigate('/login'), 1800);
         } catch (err) {
-            setError(err.response?.data?.message || 'الرابط غير صالح أو انتهت صلاحيته.');
+            setError(err.response?.data?.message || 'الرابط غير صالح أو انتهت صلاحيته. اطلب رابطاً جديداً.');
         } finally {
             setIsLoading(false);
         }
     };
 
     return (
-        <main className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-arabic text-right" dir="rtl">
-            <section className="bg-white w-full max-w-md p-5 sm:p-6 rounded-lg shadow-sm border border-slate-100">
-                <Link to="/login" className="inline-flex items-center gap-2 text-slate-500 hover:text-blue-700 transition-colors text-sm font-bold mb-8">
-                    <ArrowRight size={16} />
-                    العودة لصفحة الدخول
-                </Link>
+        <AuthShell
+            title="كلمة مرور جديدة"
+            subtitle="اختر كلمة مرور من 8 أحرف على الأقل."
+            aside={<p className="max-w-sm text-[1.6rem] font-bold leading-[1.6]" style={{ fontFamily: HEADING_FONT }}>بعد الحفظ تدخل بكلمة المرور الجديدة مباشرة.</p>}
+            footer={<>انتهت صلاحية الرابط؟ <TextLink to="/forgot-password">اطلب رابطاً جديداً</TextLink></>}
+        >
+            {done && <Notice tone="success">تم حفظ كلمة المرور. جارٍ تحويلك لتسجيل الدخول…</Notice>}
+            {error && <Notice>{error}</Notice>}
 
-                <div className="mb-8">
-                    <div className="w-11 h-11 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center mb-4">
-                        <KeyRound size={20} />
-                    </div>
-                    <h1 className="text-2xl font-black text-slate-800">كلمة مرور جديدة</h1>
-                    <p className="text-slate-500 font-bold text-sm mt-2 leading-relaxed">
-                        أنشئ كلمة مرور قوية لحماية حساب الصالون.
-                    </p>
-                </div>
-
-                {error && (
-                    <div className="bg-red-50 text-red-600 p-4 rounded-lg mb-5 text-sm font-bold border border-red-100">
-                        {error}
-                    </div>
-                )}
-
+            {!done && (
                 <form onSubmit={handleSubmit} className="space-y-5">
-                    <div>
-                        <label className="block text-sm font-black text-slate-600 mb-2">كلمة المرور الجديدة</label>
-                        <input
-                            type="password"
-                            required
-                            value={newPassword}
-                            onChange={(event) => setNewPassword(event.target.value)}
-                            className="w-full p-4 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-emerald-400 focus:bg-white transition-all font-bold text-slate-700 text-left tracking-widest"
-                            placeholder="••••••••"
-                            dir="ltr"
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-sm font-black text-slate-600 mb-2">تأكيد كلمة المرور</label>
-                        <input
-                            type="password"
-                            required
-                            value={confirmPassword}
-                            onChange={(event) => setConfirmPassword(event.target.value)}
-                            className="w-full p-4 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-emerald-400 focus:bg-white transition-all font-bold text-slate-700 text-left tracking-widest"
-                            placeholder="••••••••"
-                            dir="ltr"
-                        />
-                    </div>
-                    <button
-                        type="submit"
-                        disabled={isLoading}
-                        className="w-full bg-emerald-600 text-white font-black py-4 rounded-lg hover:bg-emerald-700 active:scale-95 transition-all disabled:opacity-70 inline-flex items-center justify-center gap-2"
-                    >
-                        <Save size={17} />
-                        {isLoading ? 'جاري الحفظ...' : 'حفظ كلمة المرور'}
-                    </button>
+                    <Field label="كلمة المرور الجديدة" htmlFor="reset-new">
+                        <PasswordInput id="reset-new" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" minLength={8} />
+                    </Field>
+                    <Field label="تأكيد كلمة المرور" htmlFor="reset-confirm">
+                        <PasswordInput id="reset-confirm" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} />
+                    </Field>
+                    <SubmitButton loading={isLoading} loadingText="جارٍ الحفظ…">حفظ كلمة المرور</SubmitButton>
                 </form>
-            </section>
-        </main>
+            )}
+        </AuthShell>
     );
 };
 

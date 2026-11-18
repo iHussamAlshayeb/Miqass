@@ -845,7 +845,7 @@ const BookingScreen = () => {
                                 </div>
                             ) : (
                                 <button type="button" onClick={handleGoToPayment} className="mt-5 h-14 w-full rounded-[14px] text-lg font-bold text-white" style={{ backgroundColor: activeThemeColor }}>
-                                    الانتقال للدفع عبر {paymentDetails.provider === 'moyasar' ? 'ميسر' : 'بوابة الدفع'}
+                                    الانتقال للدفع
                                 </button>
                             )}
                             <p className="mt-4 flex items-center justify-center gap-1.5 text-xs" style={{ color: INK.muted }}><Lock size={13} /> دفع آمن عبر بوابة مرخصة</p>

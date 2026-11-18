@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Building2, CheckCircle2, Link2, LockKeyhole, Mail, Phone, UserRound } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import API from '../services/api';
+import AuthShell, { Field, Notice, PasswordInput, SubmitButton, TextLink } from '../components/auth/AuthShell';
+import { AUTH_COLORS as C, HEADING_FONT, inputClass, inputStyle } from '../components/auth/authTheme';
 
 const emptyForm = {
     salonName: '',
@@ -20,6 +21,44 @@ const sanitizeSlug = (value) =>
         .replace(/-+/g, '-')
         .replace(/^-|-$/g, '');
 
+// أثناء الكتابة نسمح بشرطة في النهاية حتى لا تُحذف قبل كتابة الجزء التالي
+const sanitizeSlugWhileTyping = (value) =>
+    value
+        .toLowerCase()
+        .replace(/[^a-z0-9-]/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-/, '');
+
+const SITE_HOST = typeof window !== 'undefined' ? window.location.host.replace(/^www\./, '') : 'miqass.app';
+
+// معاينة حية لرابط الحجز الذي سيرسله الصالون لعملائه
+const BookingLinkPreview = ({ salonName, slug }) => (
+    <div className="max-w-sm">
+        <p className="text-sm text-white/70">هذا ما سيراه عملاؤك</p>
+        <div className="mt-4 overflow-hidden rounded-2xl bg-[#F6F7F5] text-[#14211F] shadow-[0_24px_48px_-24px_rgba(0,0,0,0.5)]">
+            <div className="flex items-center gap-3 px-5 py-5">
+                <img src="/default-logo.png?v=2" alt="" width="44" height="44" className="h-11 w-11 rounded-xl border" style={{ borderColor: C.line }} />
+                <div className="min-w-0">
+                    <p className="truncate text-base font-bold" style={{ fontFamily: HEADING_FONT }}>{salonName.trim() || 'اسم صالونك'}</p>
+                    <p className="text-xs" style={{ color: C.muted }}>احجز موعدك في أقل من دقيقة</p>
+                </div>
+            </div>
+            <div className="relative border-t-2 border-dashed px-5 py-4" style={{ borderColor: C.line }}>
+                <span aria-hidden="true" className="absolute -right-3 -top-3 h-6 w-6 rounded-full" style={{ background: C.petrol }} />
+                <span aria-hidden="true" className="absolute -left-3 -top-3 h-6 w-6 rounded-full" style={{ background: C.petrol }} />
+                <p className="text-xs" style={{ color: C.muted }}>رابط الحجز</p>
+                <p dir="ltr" className="mt-1 break-all text-left text-[0.95rem] font-semibold">
+                    <span style={{ color: C.muted }}>{SITE_HOST}/</span>
+                    <span style={{ color: slug ? C.brass : '#9AA3A0' }}>{slug || 'your-salon'}</span>
+                </p>
+            </div>
+        </div>
+        <p className="mt-6 text-sm leading-7 text-white/70">
+            تبدأ بالباقة المجانية، وتعدّل الشعار والخدمات والحلاقين من لوحة التحكم بعد الدخول.
+        </p>
+    </div>
+);
+
 const RegisterScreen = () => {
     const navigate = useNavigate();
     const [isLoading, setIsLoading] = useState(false);
@@ -27,16 +66,17 @@ const RegisterScreen = () => {
     const [success, setSuccess] = useState('');
     const [formData, setFormData] = useState(emptyForm);
 
-    const bookingPathPreview = useMemo(
-        () => sanitizeSlug(formData.slug) || 'your-business',
-        [formData.slug],
-    );
+    const slugPreview = useMemo(() => sanitizeSlug(formData.slug), [formData.slug]);
 
     const handleChange = (event) => {
         const { name, value } = event.target;
         setFormData((prev) => ({
             ...prev,
-            [name]: name === 'slug' ? sanitizeSlug(value) : value,
+            [name]: name === 'slug'
+                ? sanitizeSlugWhileTyping(value)
+                : name === 'ownerPhone'
+                    ? value.replace(/\D/g, '')
+                    : value,
         }));
     };
 
@@ -53,14 +93,14 @@ const RegisterScreen = () => {
         };
 
         if (!payload.slug) {
-            setError('اكتب رابطاً مخصصاً بالإنجليزية والأرقام.');
+            setError('اكتب رابط الحجز بحروف إنجليزية أو أرقام، مثل heroes-salon.');
             setIsLoading(false);
             return;
         }
 
         try {
             const response = await API.post('/auth/register', payload);
-            setSuccess('تم إنشاء الحساب بنجاح. جاري فتح لوحة الإدارة...');
+            setSuccess('تم إنشاء الحساب. جارٍ فتح لوحة التحكم…');
 
             if (response.data.token) {
                 localStorage.setItem('token', response.data.token);
@@ -70,180 +110,139 @@ const RegisterScreen = () => {
                 navigate('/dashboard');
             }, 900);
         } catch (err) {
-            setError(err.response?.data?.message || 'حدث خطأ أثناء التسجيل. تأكد من البيانات.');
+            setError(err.response?.data?.message || 'تعذر إنشاء الحساب. راجع البيانات وحاول مرة أخرى.');
         } finally {
             setIsLoading(false);
         }
     };
 
     return (
-        <main className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-arabic text-right selection:bg-blue-200" dir="rtl">
-            <section className="bg-white w-full max-w-3xl p-5 sm:p-6 rounded-lg shadow-sm border border-slate-100">
-                <Link to="/" className="inline-flex items-center gap-2 text-slate-500 hover:text-blue-700 transition-colors text-sm font-bold mb-8">
-                    <ArrowRight size={16} />
-                    الرئيسية
-                </Link>
+        <AuthShell
+            wide
+            title="إنشاء حساب صالون"
+            subtitle="حساب مجاني تبدأ به استقبال الحجوزات اليوم."
+            aside={<BookingLinkPreview salonName={formData.salonName} slug={slugPreview} />}
+            footer={<>لديك حساب؟ <TextLink to="/login">سجّل الدخول</TextLink></>}
+        >
+            {error && <Notice>{error}</Notice>}
+            {success && <Notice tone="success">{success}</Notice>}
 
-                <div className="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-6">
-                    <div>
-                        <div className="mb-6">
-                            <div className="w-11 h-11 rounded-lg bg-slate-900 text-white flex items-center justify-center mb-4">
-                                <Building2 size={20} />
-                            </div>
-                            <h1 className="text-2xl font-black text-slate-800">إنشاء حساب منشأة</h1>
-                            <p className="text-slate-500 font-bold text-sm mt-2">
-                                جهّز الحساب الأساسي وابدأ بإدارة الحجوزات من لوحة التحكم.
-                            </p>
+            <form onSubmit={handleRegister} className="space-y-8">
+                <fieldset className="space-y-5">
+                    <legend className="mb-4 text-base font-bold" style={{ fontFamily: HEADING_FONT }}>الصالون</legend>
+
+                    <Field label="اسم الصالون" htmlFor="reg-salon">
+                        <input
+                            id="reg-salon"
+                            type="text"
+                            name="salonName"
+                            required
+                            autoComplete="organization"
+                            placeholder="صالون الأبطال"
+                            value={formData.salonName}
+                            onChange={handleChange}
+                            className={inputClass}
+                            style={inputStyle}
+                        />
+                    </Field>
+
+                    <Field label="رابط الحجز" htmlFor="reg-slug" hint="حروف إنجليزية صغيرة وأرقام وشرطة فقط. ترسله لعملائك ليحجزوا منه.">
+                        <div dir="ltr" className="flex w-full min-w-0 overflow-hidden rounded-lg border bg-white transition-[border-color,box-shadow] focus-within:border-[#0F4C47] focus-within:ring-[3px] focus-within:ring-[#0F4C47]/15" style={{ borderColor: C.line }}>
+                            <span className="flex shrink-0 items-center border-r px-3 text-sm" style={{ borderColor: C.line, background: C.paper, color: C.muted }}>{SITE_HOST}/</span>
+                            <input
+                                id="reg-slug"
+                                type="text"
+                                size={1}
+                                name="slug"
+                                required
+                                autoCapitalize="none"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                placeholder="heroes-salon"
+                                value={formData.slug}
+                                onChange={handleChange}
+                                className="min-w-0 flex-1 bg-transparent px-3 py-3 text-left text-[0.95rem] outline-none placeholder:text-[#9AA3A0]"
+                                style={{ color: C.ink }}
+                            />
                         </div>
+                    </Field>
+                </fieldset>
 
-                        {error && (
-                            <div className="bg-red-50 text-red-600 p-4 rounded-lg mb-5 text-sm font-bold border border-red-100">
-                                {error}
-                            </div>
-                        )}
+                <div className="border-t pt-8" style={{ borderColor: C.line }}>
+                <fieldset className="space-y-5">
+                    <legend className="mb-4 text-base font-bold" style={{ fontFamily: HEADING_FONT }}>بيانات المدير</legend>
 
-                        {success && (
-                            <div className="bg-emerald-50 text-emerald-700 p-4 rounded-lg mb-5 text-sm font-black border border-emerald-100">
-                                {success}
-                            </div>
-                        )}
+                    <div className="grid gap-5 sm:grid-cols-2">
+                        <Field label="الاسم" htmlFor="reg-owner">
+                            <input
+                                id="reg-owner"
+                                type="text"
+                                name="ownerName"
+                                required
+                                autoComplete="name"
+                                placeholder="عبدالله"
+                                value={formData.ownerName}
+                                onChange={handleChange}
+                                className={inputClass}
+                                style={inputStyle}
+                            />
+                        </Field>
 
-                        <form onSubmit={handleRegister} className="space-y-5">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-black text-slate-600 mb-2">اسم المنشأة</label>
-                                    <div className="relative">
-                                        <input
-                                            type="text"
-                                            name="salonName"
-                                            required
-                                            placeholder="مثال: صالون الأبطال"
-                                            value={formData.salonName}
-                                            onChange={handleChange}
-                                            className="w-full p-4 pl-11 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-400 focus:bg-white transition-all text-slate-700 font-bold"
-                                        />
-                                        <Building2 size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-black text-slate-600 mb-2">الرابط المخصص</label>
-                                    <div className="relative">
-                                        <input
-                                            type="text"
-                                            name="slug"
-                                            required
-                                            placeholder="heroes-salon"
-                                            value={formData.slug}
-                                            onChange={handleChange}
-                                            className="w-full p-4 pl-11 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-400 focus:bg-white transition-all text-slate-700 font-bold"
-                                            dir="ltr"
-                                        />
-                                        <Link2 size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-black text-slate-600 mb-2">اسم المدير</label>
-                                    <div className="relative">
-                                        <input
-                                            type="text"
-                                            name="ownerName"
-                                            required
-                                            placeholder="مثال: عبدالله"
-                                            value={formData.ownerName}
-                                            onChange={handleChange}
-                                            className="w-full p-4 pl-11 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-400 focus:bg-white transition-all text-slate-700 font-bold"
-                                        />
-                                        <UserRound size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-black text-slate-600 mb-2">رقم جوال الإدارة</label>
-                                    <div className="relative">
-                                        <input
-                                            type="tel"
-                                            name="ownerPhone"
-                                            required
-                                            placeholder="05XXXXXXXX"
-                                            pattern="^05[0-9]{8}$"
-                                            maxLength="10"
-                                            value={formData.ownerPhone}
-                                            onChange={(event) => setFormData((prev) => ({ ...prev, ownerPhone: event.target.value.replace(/\D/g, '') }))}
-                                            className="w-full p-4 pl-11 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-400 focus:bg-white transition-all text-slate-700 font-bold tracking-widest"
-                                            dir="ltr"
-                                        />
-                                        <Phone size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="pt-5 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-black text-slate-600 mb-2">البريد الإلكتروني</label>
-                                    <div className="relative">
-                                        <input
-                                            type="email"
-                                            name="email"
-                                            required
-                                            placeholder="admin@example.com"
-                                            value={formData.email}
-                                            onChange={handleChange}
-                                            className="w-full p-4 pl-11 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-400 focus:bg-white transition-all text-slate-700 font-bold"
-                                            dir="ltr"
-                                        />
-                                        <Mail size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-black text-slate-600 mb-2">كلمة المرور</label>
-                                    <div className="relative">
-                                        <input
-                                            type="password"
-                                            name="password"
-                                            required
-                                            minLength="8"
-                                            placeholder="••••••••"
-                                            value={formData.password}
-                                            onChange={handleChange}
-                                            className="w-full p-4 pl-11 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-400 focus:bg-white transition-all text-slate-700 font-bold"
-                                            dir="ltr"
-                                        />
-                                        <LockKeyhole size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <button
-                                type="submit"
-                                disabled={isLoading || Boolean(success)}
-                                className="w-full bg-slate-900 text-white font-black py-4 rounded-lg hover:bg-slate-700 active:scale-95 transition-all disabled:opacity-70 inline-flex items-center justify-center gap-2"
-                            >
-                                <CheckCircle2 size={17} />
-                                {isLoading ? 'جاري إنشاء الحساب...' : 'إنشاء الحساب'}
-                            </button>
-                        </form>
-
-                        <p className="text-center mt-6 text-sm font-bold text-slate-500">
-                            لديك حساب مسبقاً؟ <Link to="/login" className="text-blue-700 hover:underline underline-offset-4">تسجيل الدخول</Link>
-                        </p>
+                        <Field label="رقم الجوال" htmlFor="reg-phone">
+                            <input
+                                id="reg-phone"
+                                type="tel"
+                                name="ownerPhone"
+                                required
+                                inputMode="numeric"
+                                autoComplete="tel-national"
+                                placeholder="05XXXXXXXX"
+                                pattern="^05[0-9]{8}$"
+                                title="رقم سعودي يبدأ بـ 05 ومكوّن من 10 أرقام"
+                                maxLength="10"
+                                value={formData.ownerPhone}
+                                onChange={handleChange}
+                                className={`${inputClass} text-left tabular-nums tracking-wider`}
+                                style={inputStyle}
+                                dir="ltr"
+                            />
+                        </Field>
                     </div>
 
-                    <aside className="bg-slate-50 border border-slate-100 rounded-lg p-4 h-fit">
-                        <p className="text-xs font-black text-slate-400">رابط الحجز</p>
-                        <div className="mt-3 bg-white border border-slate-100 rounded-lg p-3 text-sm font-black text-slate-800 break-all" dir="ltr">
-                            /{bookingPathPreview}
-                        </div>
-                        <div className="mt-5 space-y-3 text-xs font-bold text-slate-500 leading-relaxed">
-                            <p>سيتم إنشاء حساب مجاني وتسجيل دخولك مباشرة بعد نجاح العملية.</p>
-                            <p>يمكنك تعديل الهوية، الخدمات، والطاقم من داخل لوحة الإدارة لاحقاً.</p>
-                        </div>
-                    </aside>
+                    <Field label="البريد الإلكتروني" htmlFor="reg-email" hint="تستخدمه لتسجيل الدخول واستعادة كلمة المرور.">
+                        <input
+                            id="reg-email"
+                            type="email"
+                            name="email"
+                            required
+                            autoComplete="email"
+                            inputMode="email"
+                            placeholder="name@salon.com"
+                            value={formData.email}
+                            onChange={handleChange}
+                            className={`${inputClass} text-left`}
+                            style={inputStyle}
+                            dir="ltr"
+                        />
+                    </Field>
+
+                    <Field label="كلمة المرور" htmlFor="reg-password" hint="8 أحرف على الأقل.">
+                        <PasswordInput
+                            id="reg-password"
+                            value={formData.password}
+                            onChange={(event) => setFormData((prev) => ({ ...prev, password: event.target.value }))}
+                            autoComplete="new-password"
+                            minLength={8}
+                        />
+                    </Field>
+                </fieldset>
                 </div>
-            </section>
-        </main>
+
+                <SubmitButton loading={isLoading} loadingText="جارٍ إنشاء الحساب…" disabled={Boolean(success)}>
+                    إنشاء الحساب
+                </SubmitButton>
+            </form>
+        </AuthShell>
     );
 };
 
