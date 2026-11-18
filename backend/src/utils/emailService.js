@@ -82,8 +82,9 @@ const renderEmail = ({ heading, greeting, paragraphs = [], note, button }) => {
 <body style="margin: 0; padding: 0; background-color: #f4f5f7;">
 <div dir="rtl" style="font-family: Tahoma, Arial, sans-serif; background-color: #f4f5f7; padding: 32px 16px; text-align: right;">
   <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;">
-    <div style="background-color: #0f172a; padding: 20px 28px;">
-      <span style="color: #ffffff; font-size: 20px; font-weight: bold;">${BRAND}</span>
+    <div style="background-color: #0F4C47; padding: 18px 28px;">
+      <img src="https://www.miqass.app/logo.png" width="36" height="36" alt="" style="vertical-align: middle; border-radius: 8px; border: 0;" />
+      <span style="color: #F6F7F5; font-size: 20px; font-weight: bold; vertical-align: middle; margin-right: 10px;">${BRAND}</span>
     </div>
     <div style="padding: 32px 28px; color: #334155; font-size: 15px; line-height: 1.8;">
       <h1 style="margin: 0 0 20px; color: #0f172a; font-size: 20px;">${escapeHtml(heading)}</h1>
@@ -92,7 +93,7 @@ const renderEmail = ({ heading, greeting, paragraphs = [], note, button }) => {
       ${
         button
           ? `<div style="margin: 28px 0;">
-        <a href="${escapeHtml(button.url)}" style="display: inline-block; background-color: #1d4ed8; color: #ffffff; font-weight: bold; text-decoration: none; padding: 12px 28px; border-radius: 6px; font-size: 15px;">${escapeHtml(button.text)}</a>
+        <a href="${escapeHtml(button.url)}" style="display: inline-block; background-color: #0F4C47; color: #ffffff; font-weight: bold; text-decoration: none; padding: 12px 28px; border-radius: 6px; font-size: 15px;">${escapeHtml(button.text)}</a>
       </div>
       <p style="margin: 0 0 14px; color: #64748b; font-size: 13px;">إذا لم يعمل الزر، انسخ الرابط التالي في المتصفح:<br><span dir="ltr" style="word-break: break-all;">${escapeHtml(button.url)}</span></p>`
           : ""

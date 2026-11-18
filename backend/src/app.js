@@ -149,6 +149,7 @@ app.use(
 // لذلك تُرسل صفحتها بملف manifest خاص بها قبل تحميل أي JavaScript.
 const renderPosShell = (html) => html
   .replace('href="/manifest.json"', 'href="/manifest-pos.json"')
+  .replace('href="/apple-touch-icon.png?v=2"', 'href="/apple-touch-icon-pos.png?v=2"')
   .replace('<meta name="theme-color" content="#F0F9FF" />', '<meta name="theme-color" content="#0f172a" />')
   .replace('<meta name="apple-mobile-web-app-title" content="مِقَص" />', '<meta name="apple-mobile-web-app-title" content="نقطة البيع" />')
   .replace('<meta name="application-name" content="مِقَص" />', '<meta name="application-name" content="نقطة البيع" />')

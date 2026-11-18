@@ -133,13 +133,17 @@ function POSScreen() {
     useEffect(() => {
         const link = document.querySelector('link[rel="manifest"]');
         const title = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+        const touchIcon = document.querySelector('link[rel="apple-touch-icon"]');
         if (!link) return undefined;
-        const previous = [link.getAttribute('href'), title?.getAttribute('content')];
+        const previous = [link.getAttribute('href'), title?.getAttribute('content'), touchIcon?.getAttribute('href')];
         link.setAttribute('href', '/manifest-pos.json');
         title?.setAttribute('content', 'نقطة البيع');
+        // أيقونة نقطة البيع النحاسية لتتميز عن لوحة التحكم على نفس الجهاز
+        touchIcon?.setAttribute('href', '/apple-touch-icon-pos.png?v=2');
         return () => {
             link.setAttribute('href', previous[0] || '/manifest.json');
             if (title && previous[1]) title.setAttribute('content', previous[1]);
+            if (touchIcon && previous[2]) touchIcon.setAttribute('href', previous[2]);
         };
     }, []);
 

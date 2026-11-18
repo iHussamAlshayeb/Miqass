@@ -10,7 +10,8 @@ const sharp = require("sharp");
 const IMAGE_WIDTH = 1200;
 const IMAGE_HEIGHT = 630;
 const MAX_SOURCE_BYTES = 3 * 1024 * 1024;
-const fallbackLogoPath = path.join(__dirname, "..", "..", "frontend", "dist", "logo.png");
+// صالون بلا شعار: الشعار الافتراضي المحايد (وليس شعار مِقَص)
+const fallbackLogoPath = path.join(__dirname, "..", "..", "frontend", "dist", "default-logo.png");
 
 const logoVersion = (logoUrl) =>
   crypto.createHash("sha256").update(logoUrl || "").digest("hex").slice(0, 12);
