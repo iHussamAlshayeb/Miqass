@@ -39,6 +39,29 @@ const BookingHoursSection = ({
             </div>
         </div>
 
+        {/* قاعدة الحجز: هل يلزم العميل اختيار خدمة؟ */}
+        <label className="mb-6 flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <span>
+                <span className="block text-sm font-black text-slate-800">إلزام العميل باختيار خدمة عند الحجز</span>
+                <span className="mt-1 block text-xs font-bold leading-5 text-slate-500">
+                    {settings?.requireServiceSelection
+                        ? 'لا يكتمل الحجز الإلكتروني إلا بعد اختيار خدمة واحدة على الأقل.'
+                        : 'يمكن للعميل حجز موعد بدون تحديد خدمة، وتُحدد الخدمة في الصالون.'}
+                    {' '}لا يشمل الكشك والحلاقة المباشرة.
+                </span>
+            </span>
+            <span className="relative inline-flex shrink-0 items-center">
+                <input
+                    type="checkbox"
+                    className="peer sr-only"
+                    checked={Boolean(settings?.requireServiceSelection)}
+                    onChange={(e) => setSettings({ ...settings, requireServiceSelection: e.target.checked })}
+                />
+                <span className="h-7 w-12 rounded-full bg-slate-300 transition-colors peer-checked:bg-emerald-500 peer-focus-visible:ring-4 peer-focus-visible:ring-emerald-100" />
+                <span className="absolute right-1 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:-translate-x-5" />
+            </span>
+        </label>
+
         <div className="bg-orange-50 p-5 rounded-lg border border-orange-100 mb-6">
             <div className="flex justify-between items-center mb-4">
                 <h4 className="text-sm font-black text-orange-700 flex items-center gap-2">

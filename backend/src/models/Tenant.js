@@ -75,6 +75,8 @@ const tenantSchema = new mongoose.Schema(
       loyaltyVisitsRequired: { type: Number, default: 5 },
       isRetentionEnabled: { type: Boolean, default: false },
       retentionDays: { type: Number, default: 30 },
+      // إلزام العميل باختيار خدمة واحدة على الأقل عند الحجز الإلكتروني (لا يشمل الكشك)
+      requireServiceSelection: { type: Boolean, default: false },
     },
 
     taxSettings: {

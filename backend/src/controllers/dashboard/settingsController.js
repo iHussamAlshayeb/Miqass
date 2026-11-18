@@ -145,6 +145,7 @@ const updateBarberSettings = async (req, res) => {
       loyaltyVisitsRequired,
       isRetentionEnabled,
       retentionDays,
+      requireServiceSelection,
       taxNumber,
       bio,
       socialLinks,
@@ -205,6 +206,10 @@ const updateBarberSettings = async (req, res) => {
       loyaltyVisitsRequired,
       isRetentionEnabled,
       retentionDays,
+      requireServiceSelection:
+        requireServiceSelection !== undefined
+          ? requireServiceSelection === true
+          : Boolean(tenant.settings.requireServiceSelection),
     });
 
     if (!tenant.taxSettings) tenant.taxSettings = {};

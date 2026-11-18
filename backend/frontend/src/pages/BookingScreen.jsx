@@ -99,7 +99,7 @@ CalendarButton.displayName = 'CalendarButton';
  * تذكرة الحجز: تمتلئ مع كل اختيار، بحافة مثقّبة كتذكرة الانتظار في الصالون.
  * على الجوال تظهر مختصرة أسفل الشاشة، وعلى الشاشات الكبيرة كاملة بجانب الخطوات.
  */
-const BookingTicket = ({ ticket, accent, ready, hasDeposit, onContinue }) => (
+const BookingTicket = ({ ticket, accent, ready, needsService, hasDeposit, onContinue }) => (
     <div className="mx-auto max-w-lg overflow-hidden rounded-[20px] bg-white shadow-[0_12px_40px_rgba(28,31,34,0.16)] lg:max-w-none lg:shadow-none lg:ring-1 lg:ring-[#DCDFD8]">
         <div className="hidden px-5 pb-4 pt-5 lg:block">
             <p className="text-sm font-bold" style={{ fontFamily: DISPLAY_FONT }}>تذكرة حجزك</p>
@@ -131,7 +131,7 @@ const BookingTicket = ({ ticket, accent, ready, hasDeposit, onContinue }) => (
             <button type="button" onClick={onContinue}
                 className="h-12 shrink-0 rounded-[14px] px-5 text-base font-bold text-white transition-opacity lg:h-[52px] lg:w-full"
                 style={{ backgroundColor: ready ? accent : INK.ink, opacity: ready ? 1 : 0.9 }}>
-                {ready ? (hasDeposit ? 'متابعة لدفع العربون' : 'متابعة الحجز') : 'اختر الوقت'}
+                {needsService ? 'اختر الخدمة' : ready ? (hasDeposit ? 'متابعة لدفع العربون' : 'متابعة الحجز') : 'اختر الوقت'}
             </button>
         </div>
     </div>
@@ -516,7 +516,14 @@ const BookingScreen = () => {
     const toggleService = (srvId) => setSelectedServicesIds((current) => (
         current.includes(srvId) ? current.filter((id) => id !== srvId) : [...current, srvId]
     ));
+    // إعداد الصالون: لا يكتمل الحجز بدون خدمة (ما دامت للصالون خدمات)
+    const serviceRequired = Boolean(tenantData.settings?.requireServiceSelection) && services.length > 0;
+    const needsService = serviceRequired && servicesCount === 0;
     const openDetails = () => {
+        if (needsService) {
+            document.getElementById('step-services')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
+        }
         if (!selectedTime) {
             document.getElementById('step-time')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             return;
@@ -589,8 +596,10 @@ const BookingScreen = () => {
 
                     {/* ─── 1. الخدمة: كقائمة أسعار الصالون ─── */}
                     {services.length > 0 && (
-                        <section aria-labelledby="step-services-title">
-                            <StepHeader number={1} id="step-services-title" title="اختر الخدمة" hint={hasBarberPricing && selectedChair ? `الأسعار لدى ${selectedChair}` : 'يمكنك اختيار أكثر من خدمة'} done={servicesCount > 0} />
+                        <section id="step-services" aria-labelledby="step-services-title" className="scroll-mt-6">
+                            <StepHeader number={1} id="step-services-title" title="اختر الخدمة"
+                                hint={hasBarberPricing && selectedChair ? `الأسعار لدى ${selectedChair}` : serviceRequired ? 'اختر خدمة واحدة على الأقل لإتمام الحجز' : 'يمكنك اختيار أكثر من خدمة'}
+                                done={servicesCount > 0} />
                             {serviceCategories.length > 1 && (
                                 <div className="hide-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
                                     {[['', 'الكل'], ...serviceCategories.map((name) => [name, name])].map(([value, label]) => (
@@ -767,7 +776,7 @@ const BookingScreen = () => {
 
                 {/* ─── تذكرة الحجز: تثبت أسفل الجوال وبجانب المحتوى على الشاشات الكبيرة ─── */}
                 <aside className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-6 lg:z-auto lg:px-0 lg:pb-0">
-                    <BookingTicket ticket={ticket} accent={activeThemeColor} ready={Boolean(selectedTime)} hasDeposit={hasDeposit} onContinue={openDetails} />
+                    <BookingTicket ticket={ticket} accent={activeThemeColor} ready={Boolean(selectedTime) && !needsService} needsService={needsService} hasDeposit={hasDeposit} onContinue={openDetails} />
                 </aside>
             </div>
 

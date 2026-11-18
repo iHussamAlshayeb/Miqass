@@ -28,6 +28,7 @@ const PUBLIC_TENANT_FIELDS = [
   "ownerPhone",
   "settings.isLoyaltyEnabled",
   "settings.loyaltyVisitsRequired",
+  "settings.requireServiceSelection",
   "whatsappSettings.isEnabled",
   "paymentSettings.isOnlinePaymentEnabled",
   "paymentSettings.depositAmount",

@@ -172,6 +172,17 @@ const createAppointment = async (req, res) => {
       return res.status(400).json({ message: "قائمة الخدمات غير صالحة." });
     }
 
+    // إعداد الصالون: الحجز الإلكتروني يتطلب خدمة واحدة على الأقل (ما دامت للصالون خدمات)
+    if (
+      tenant.settings?.requireServiceSelection &&
+      requestedServiceIds.length === 0 &&
+      !isWalkInBooking &&
+      !isKioskBookingSource(bookingSource) &&
+      (await Service.exists({ tenantId: tenant._id, isActive: true }))
+    ) {
+      return res.status(400).json({ message: "اختر خدمة واحدة على الأقل لإتمام الحجز." });
+    }
+
     let selectedServicesSnapshot = [];
     if (requestedServiceIds.length > 0) {
       const servicesFromDb = await Service.find({
