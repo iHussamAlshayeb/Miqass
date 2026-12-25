@@ -99,7 +99,10 @@ test("a disconnected Whatsi number marks the salon as disconnected", async () =>
     () => withStub(axios, "post", async () => { throw error; },
       () => sendWhatsAppMessage("0551234567", "أحمد", "2026-10-06", "18:00", "محمود", whatsiTenant)));
   assert.equal(ok, false);
-  assert.deepEqual(update.change, { $set: { "whatsappSettings.sessionStatus": "DISCONNECTED" } });
+  // يُسجَّل الانقطاع مرة واحدة لكل حادثة (فلتر disconnectedAt: null) ليظهر التنبيه ويصل البريد
+  assert.deepEqual(update.filter, { _id: whatsiTenant._id, "whatsappSettings.disconnectedAt": null });
+  assert.equal(update.change.$set["whatsappSettings.sessionStatus"], "DISCONNECTED");
+  assert.ok(update.change.$set["whatsappSettings.disconnectedAt"] instanceof Date);
 });
 
 test("transactional messages still use WaSender for WaSender salons", async () => {
@@ -151,11 +154,13 @@ test("the per-salon webhook checks the salon secret and updates the number statu
     handleWhatsiWebhook({ params: { tenantId: TENANT_ID }, headers: { "x-whatsi-timestamp": timestamp, "x-whatsi-signature": sign(rawBody, timestamp, "wrong") }, body: payload, rawBody }, forged));
   assert.equal(forged.statusCode, 401);
 
-  let update;
+  const updates = [];
   const res = mockRes();
   await withStub(Tenant, "findOne", () => leanQuery(tenant), () =>
-    withStub(Tenant, "updateOne", async (filter, change) => { update = change; return {}; }, () =>
+    withStub(Tenant, "updateOne", async (filter, change) => { updates.push(change); return {}; }, () =>
       handleWhatsiWebhook({ params: { tenantId: TENANT_ID }, headers: { "x-whatsi-timestamp": timestamp, "x-whatsi-signature": sign(rawBody, timestamp, secret) }, body: payload, rawBody }, res)));
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(update, { $set: { "whatsappSettings.sessionStatus": "DISCONNECTED" } });
+  assert.deepEqual(updates[0], { $set: { "whatsappSettings.sessionStatus": "DISCONNECTED" } });
+  // ثم تُسجَّل حادثة الانقطاع للتنبيه
+  assert.ok(updates[1].$set["whatsappSettings.disconnectedAt"] instanceof Date);
 });

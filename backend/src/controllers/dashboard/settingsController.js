@@ -15,6 +15,7 @@ const { normalizeServicePrices, publicServicePrices, toPrice } = require("../../
 const toSafeWhatsappSettings = (settings = {}) => ({
   isEnabled: Boolean(settings?.isEnabled),
   sessionStatus: settings?.sessionStatus || "DISCONNECTED",
+  disconnectedAt: settings?.disconnectedAt || null,
   hasApiKey: Boolean(settings?.apiKey),
   provider: settings?.provider === "whatsi" ? "whatsi" : "wasender",
 });
@@ -403,6 +404,8 @@ const updateWhatsappSettings = async (req, res) => {
     if (typeof apiKey === "string" && apiKey.trim()) {
       update["whatsappSettings.apiKey"] = encrypt(apiKey.trim());
       update["whatsappSettings.apiKeyHash"] = hashForLookup(apiKey.trim());
+      // مفتاح جديد = ربط جديد: نمسح تنبيه الانقطاع ويجربه أول إرسال
+      update["whatsappSettings.disconnectedAt"] = null;
     }
     const updatedTenant = await Tenant.findByIdAndUpdate(
       req.tenantId,

@@ -124,6 +124,9 @@ const tenantSchema = new mongoose.Schema(
       isEnabled: { type: Boolean, default: false },
       sessionId: { type: String, default: null },
       sessionStatus: { type: String, default: "DISCONNECTED" },
+      // وقت آخر انقطاع لرقم الصالون كشفه الإرسال (null = متصل). يظهر به تنبيه لوحة التحكم
+      // وتتوقف المهام الآلية حتى يعود الاتصال (services/whatsappSession)
+      disconnectedAt: { type: Date, default: null },
       webhookSecret: { type: String },
       // Whatsi: رقم الإرسال (اختياري) وسر توقيع الـ Webhook (مشفّر)
       whatsiFrom: { type: String, default: "" },

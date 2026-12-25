@@ -4,6 +4,12 @@ const { renderTemplate } = require("./whatsappTemplates");
 const { decrypt } = require("./encryption");
 const outbox = require("../services/whatsappOutbox");
 const {
+  isSessionDisconnected,
+  isSessionDisconnectedError,
+  markSessionConnected,
+  markSessionDisconnected,
+} = require("../services/whatsappSession");
+const {
   sendWhatsiText,
   getWhatsiMessage,
   isWhatsiNumberError,
@@ -22,35 +28,18 @@ const isWhatsiTenant = (tenant) => tenant?.whatsappSettings?.provider === "whats
 // مفتاح الإرسال للصالون (WaSender أو Whatsi) مخزن مشفراً؛ null إن لم يكن الربط جاهزاً
 const getSendCredential = (tenant) => getTenantApiKey(tenant);
 
-// عند رفض Whatsi لأن رقم الصالون غير متصل، نحدّث حالة الربط ليظهر التنبيه في لوحة التحكم
-const markWhatsiNumberDisconnected = (tenant) => {
-  if (!tenant?._id) return;
-  // تحميل متأخر لتجنب الاعتماد الدائري بين النماذج والأدوات
-  const Tenant = require("../models/Tenant");
-  Tenant.updateOne(
-    { _id: tenant._id, "whatsappSettings.provider": "whatsi" },
-    { $set: { "whatsappSettings.sessionStatus": "DISCONNECTED" } },
-  ).catch(() => {});
-};
-
 const isWhatsappReady = (tenant) =>
   Boolean(tenant?.whatsappSettings?.isEnabled && getSendCredential(tenant));
 
-// إرسال نص عبر وسيط الصالون. Whatsi يقبل الرسالة في الطابور ويرجع 202 مباشرة.
-const postText = async (tenant, credential, body, options = {}) => {
+const sendThroughProvider = async (tenant, credential, body, options) => {
   if (isWhatsiTenant(tenant)) {
-    try {
-      const data = await sendWhatsiText(credential, {
-        to: body.to,
-        text: body.text,
-        from: tenant?.whatsappSettings?.whatsiFrom || undefined,
-        clientMessageId: options.clientMessageId,
-      });
-      return { data: { success: true, data } };
-    } catch (error) {
-      if (isWhatsiNumberError(error)) markWhatsiNumberDisconnected(tenant);
-      throw error;
-    }
+    const data = await sendWhatsiText(credential, {
+      to: body.to,
+      text: body.text,
+      from: tenant?.whatsappSettings?.whatsiFrom || undefined,
+      clientMessageId: options.clientMessageId,
+    });
+    return { data: { success: true, data } };
   }
   return axios.post(API_URL, body, {
     headers: {
@@ -59,6 +48,20 @@ const postText = async (tenant, credential, body, options = {}) => {
     },
     timeout: 8000,
   });
+};
+
+// إرسال نص عبر وسيط الصالون (Whatsi يقبل الرسالة في الطابور ويرجع 202 مباشرة).
+// يتابع اتصال رقم الصالون: رفض "الجلسة غير متصلة" يسجّل انقطاعاً، وأي إرسال ناجح بعده يمسحه.
+const postText = async (tenant, credential, body, options = {}) => {
+  try {
+    const response = await sendThroughProvider(tenant, credential, body, options);
+    if (isSessionDisconnected(tenant)) await markSessionConnected(tenant);
+    return response;
+  } catch (error) {
+    const disconnected = isWhatsiTenant(tenant) ? isWhatsiNumberError(error) : isSessionDisconnectedError(error);
+    if (disconnected) await markSessionDisconnected(tenant);
+    throw error;
+  }
 };
 
 const formatTimeForMessage = (timeStr) => {
@@ -414,12 +417,11 @@ const getCampaignMessageInfo = async (providerMessageId, tenant) => {
       providerWhatsappMessageId: String(data.key?.id || data.id || "").trim(),
     };
   } catch (error) {
-    if (error.response?.status !== 404) {
-      console.warn(
-        `تعذر مزامنة حالة رسالة WaSender ${normalizedMessageId}:`,
-        error.response?.status || error.message,
-      );
-    }
+    const status = error.response?.status;
+    // 404/422: الوسيط لا يتيح حالة هذه الرسالة بالاستعلام. لا نكرر السؤال عنها ونعتمد
+    // على أحداث الـ Webhook (messages.update) لتحديث الوصول والقراءة
+    if (status === 404 || status === 422) return { unavailable: true };
+    console.warn(`تعذر مزامنة حالة رسالة WaSender ${normalizedMessageId}:`, status || error.message);
     return null;
   }
 };

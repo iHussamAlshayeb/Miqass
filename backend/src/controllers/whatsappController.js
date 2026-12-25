@@ -23,6 +23,8 @@ const {
   verifyWhatsiSignature,
 } = require("../utils/whatsi");
 
+const { applyProviderSessionStatus } = require("../services/whatsappSession");
+
 const WHATSAPP_PROVIDERS = ["wasender", "whatsi"];
 
 const isWasenderConfigured = () => Boolean(String(process.env.WASENDER_MASTER_TOKEN || "").trim());
@@ -88,6 +90,7 @@ const saveWhatsiSettings = async (req, res) => {
       changes["whatsappSettings.apiKey"] = encrypt(trimmedKey);
       changes["whatsappSettings.apiKeyHash"] = hashForLookup(trimmedKey);
       changes["whatsappSettings.sessionStatus"] = "CONNECTED";
+      changes["whatsappSettings.disconnectedAt"] = null;
     } else if (!linkedWhatsi) {
       return res.status(400).json({ message: "الصق مفتاح API من تطبيق Whatsi لإتمام الربط." });
     }
@@ -242,6 +245,7 @@ const createWhatsappSession = async (req, res) => {
           "whatsappSettings.provider": "wasender",
           "whatsappSettings.sessionId": sessionId,
           "whatsappSettings.sessionStatus": "STARTING",
+          "whatsappSettings.disconnectedAt": null,
           // المفتاح يُخزَّن مشفراً، والـ hash للبحث عنه في الـ webhook
           "whatsappSettings.apiKey": encrypt(response.data.data.api_key),
           "whatsappSettings.apiKeyHash": hashForLookup(response.data.data.api_key),
@@ -301,7 +305,10 @@ const getWhatsappSessionData = async (req, res) => {
     Tenant.updateOne(
       { _id: req.tenantId },
       { $set: { "whatsappSettings.sessionStatus": currentStatus } },
-    ).catch((err) => console.error("Error updating status silently:", err));
+    )
+      // صفحة الربط أكدت عودة الجلسة: نمسح تنبيه الانقطاع وتعود المهام الآلية
+      .then(() => (["CONNECTED", "WORKING"].includes(currentStatus) ? applyProviderSessionStatus(tenant, currentStatus) : null))
+      .catch((err) => console.error("Error updating status silently:", err));
 
     if (currentStatus !== "CONNECTED" && currentStatus !== "WORKING") {
       try {
@@ -371,6 +378,7 @@ const disconnectWhatsappSession = async (req, res) => {
         $set: {
           "whatsappSettings.sessionId": null,
           "whatsappSettings.sessionStatus": "DISCONNECTED",
+          "whatsappSettings.disconnectedAt": null,
           "whatsappSettings.isEnabled": false,
           "whatsappSettings.apiKey": null,
           "whatsappSettings.apiKeyHash": null,
@@ -434,6 +442,7 @@ const handleWhatsappWebhook = async (req, res) => {
         { _id: tenant._id },
         { $set: { "whatsappSettings.sessionStatus": newStatus } },
       );
+      await applyProviderSessionStatus(tenant, newStatus);
 
       console.log(`تم تحديث حالة واتساب الصالون إلى: ${newStatus}`);
     } else if (["message.sent", "messages.update"].includes(payload.event)) {
@@ -505,6 +514,7 @@ const handleWhatsiWebhook = async (req, res) => {
         { _id: tenant._id },
         { $set: { "whatsappSettings.sessionStatus": status } },
       );
+      await applyProviderSessionStatus(tenant, status);
       console.log(`حالة واتساب (Whatsi) للصالون ${tenant.salonName}: ${status}`);
     } else if (WHATSI_EVENT_STATUS[event] && data.messageId) {
       const status = normalizeWhatsiMessageStatus(WHATSI_EVENT_STATUS[event]);

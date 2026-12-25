@@ -233,7 +233,33 @@ const sendPasswordResetEmail = async (email, ownerName, resetLink) => {
   }
 };
 
+const sendWhatsappDisconnectedEmail = async (email, ownerName, salonName) => {
+  try {
+    const { html, text } = renderEmail({
+      heading: "رقم واتساب الصالون غير متصل",
+      greeting: `مرحباً ${ownerName || ""}،`,
+      paragraphs: [
+        `رفض مزود واتساب إرسال رسائل صالون «${salonName || "صالونك"}» لأن الرقم لم يعد مرتبطاً.`,
+        "حتى تعيد الربط لن تصل لعملائك رسائل التأكيد والتذكير والتقييم، وتتوقف الحملات مؤقتاً.",
+        "افتح جوال الصالون وتأكد من اتصاله بالإنترنت، ثم أعد الربط من الإعدادات ← واتساب.",
+      ],
+      note: "بعد إعادة الربط يمكنك إعادة إرسال الرسائل التي لم تصل من التنبيه أعلى لوحة التحكم.",
+      button: { text: "إعادة ربط واتساب", url: `${FRONTEND_URL}/dashboard` },
+    });
+
+    await sendEmail({
+      to: email,
+      subject: `تنبيه: رسائل واتساب لا تصل لعملاء ${salonName || BRAND}`,
+      html,
+      text,
+    });
+  } catch (error) {
+    console.error(`فشل إرسال تنبيه انقطاع واتساب إلى ${email}:`, error.message);
+  }
+};
+
 module.exports = {
+  sendWhatsappDisconnectedEmail,
   sendWelcomeEmail,
   sendActivationEmail,
   sendRenewalReminderEmail,

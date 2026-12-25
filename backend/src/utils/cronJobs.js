@@ -26,6 +26,7 @@ const {
   updateCampaignMessageDelivery,
 } = require("../services/campaignDeliveryService");
 const { shouldRunWhatsappJobs, logCampaignSend, dispatchDue } = require("../services/whatsappOutbox");
+const { isSessionDisconnected, probeDisconnectedSessions } = require("../services/whatsappSession");
 const {
   getNextCampaignDayStart,
   getCampaignDayKey,
@@ -57,6 +58,8 @@ const processAutomatedReminders = async () => {
 
     for (let app of upcomingAppointments) {
       if (!app.tenantId?.whatsappSettings?.isEnabled) continue;
+      // رقم الصالون غير متصل: لا نكرر المحاولة كل 15 دقيقة؛ يعود التذكير تلقائياً بعد إعادة الربط
+      if (isSessionDisconnected(app.tenantId)) continue;
 
       const customerPhone = app.customerId?.phone;
       if (!customerPhone) continue;
@@ -148,6 +151,8 @@ const processRetentionCampaign = async () => {
       .lean();
 
     for (const tenant of tenants) {
+      // العملاء يبقون في قائمة الغائبين ويُراسَلون في يوم لاحق بعد عودة الاتصال
+      if (isSessionDisconnected(tenant)) continue;
       const daysThreshold = tenant.settings.retentionDays || 30;
 
       const targetDate = new Date(now);
@@ -225,6 +230,16 @@ const getCampaignRecipientCounts = (recipients = []) =>
       Cancelled: 0,
     },
   );
+
+const CAMPAIGN_DISCONNECTED_DELAY_MS = 15 * 60 * 1000;
+const MAX_DELIVERY_CHECKS = 12;
+
+// الوسيط لا يتيح حالة هذه الرسالة بالاستعلام: نوقف السؤال عنها ونترك التحديث للـ Webhook
+const markDeliveryCheckUnavailable = (campaignId, recipientId) =>
+  Campaign.updateOne(
+    { _id: campaignId, "targetCustomers._id": recipientId },
+    { $set: { "targetCustomers.$.deliveryCheckAttempts": MAX_DELIVERY_CHECKS } },
+  ).catch(() => {});
 
 const claimNextCampaign = async () => {
   const now = new Date();
@@ -450,6 +465,15 @@ const processBroadcastCampaigns = async () => {
     campaign = await claimNextCampaign();
     if (!campaign) return;
 
+    // رقم الصالون غير متصل: نؤجل الدفعة بدل أن يُسجَّل كل مستلم "فشل"، وتكمل الحملة بعد إعادة الربط
+    if (isSessionDisconnected(campaign.tenantId)) {
+      await Campaign.updateOne(
+        { _id: campaign._id, lockOwner: campaignWorkerId },
+        { $set: { lockOwner: null, lockExpiresAt: null, nextRunAt: new Date(Date.now() + CAMPAIGN_DISCONNECTED_DELAY_MS) } },
+      );
+      return;
+    }
+
     if (!campaign.startedAt) {
       await Campaign.updateOne(
         { _id: campaign._id, lockOwner: campaignWorkerId },
@@ -619,7 +643,9 @@ const processBroadcastCampaigns = async () => {
           sendResult.providerMessageId,
           campaign.tenantId,
         );
-        if (deliveryInfo) {
+        if (deliveryInfo?.unavailable) {
+          await markDeliveryCheckUnavailable(campaign._id, customer._id);
+        } else if (deliveryInfo) {
           await updateCampaignMessageDelivery({
             tenantId: campaign.tenantId?._id || campaign.tenantId,
             identifiers: [
@@ -717,7 +743,7 @@ const reconcileCampaignDeliveries = async () => {
           recipient.providerStatusCode === null ||
           recipient.providerStatusCode === undefined ||
           Number(recipient.providerStatusCode) >= 3 ||
-          Number(recipient.deliveryCheckAttempts || 0) >= 12
+          Number(recipient.deliveryCheckAttempts || 0) >= MAX_DELIVERY_CHECKS
         ) {
           continue;
         }
@@ -737,6 +763,10 @@ const reconcileCampaignDeliveries = async () => {
           recipient.providerMessageId,
           campaign.tenantId,
         );
+        if (deliveryInfo?.unavailable) {
+          await markDeliveryCheckUnavailable(campaign._id, recipient._id);
+          continue;
+        }
         if (!deliveryInfo) continue;
 
         await updateCampaignMessageDelivery({
@@ -854,6 +884,9 @@ const startWhatsappJobs = () => {
   schedule("* * * * *", processBroadcastCampaigns);
   schedule("*/5 * * * *", reconcileCampaignDeliveries);
   schedule("*/10 * * * * *", dispatchWhatsappQueue);
+  // الصالونات المنقطعة: هل أعاد المالك ربط الرقم من تطبيق الوسيط مباشرة؟
+  schedule("*/10 * * * *", () => probeDisconnectedSessions().catch((error) =>
+    console.error("خطأ في فحص اتصال واتساب:", error.message)));
 };
 
 const startCronJobs = () => {

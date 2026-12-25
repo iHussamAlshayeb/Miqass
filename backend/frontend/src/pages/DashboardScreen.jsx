@@ -31,6 +31,7 @@ import ProductsTab from '../components/dashboard/ProductsTab';
 import ServicesTab from '../components/dashboard/ServicesTab';
 import InventoryTab from '../components/dashboard/InventoryTab';
 import ExpensesTab from '../components/dashboard/ExpensesTab';
+import WhatsappOutageBanner from '../components/dashboard/WhatsappOutageBanner';
 
 const pageMeta = {
     statistics: {
@@ -486,6 +487,7 @@ const DashboardScreen = () => {
 
                     <main className="mx-auto w-full max-w-screen-2xl flex-1 px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
                         <PushNotificationPrompt tenantId={tenantId} />
+                        <WhatsappOutageBanner onOpenWhatsapp={() => { setSettingsPage('whatsapp'); setActiveTab('settings'); window.scrollTo({ top: 0 }); }} />
 
                         {activeTab === 'statistics' && (
                             <PosSetupGuide onOpenCashierSettings={() => { setSettingsPage('cashiers'); setActiveTab('settings'); window.scrollTo({ top: 0 }); }} />

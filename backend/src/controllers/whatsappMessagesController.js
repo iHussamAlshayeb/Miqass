@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const WhatsAppMessage = require("../models/WhatsAppMessage");
 const { MESSAGE_TYPES, MESSAGE_STATUSES } = require("../models/WhatsAppMessage");
 const { resendMessage, isQueueMode } = require("../services/whatsappOutbox");
+const Tenant = require("../models/Tenant");
 
 const PAGE_SIZE = 50;
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -94,6 +95,67 @@ const resendTenantMessage = async (req, res) => {
   }
 };
 
+// رسائل فشلت لأن رقم الصالون كان غير متصل وما زال لإعادة إرسالها معنى:
+// التأكيد والإلغاء وتعديل الموعد خلال يومين، والتقييم والولاء خلال أسبوع.
+// لا نعيد التذكير (موعده مضى غالباً) ولا رمز الدخول (صلاحيته 5 دقائق) ولا اشتقنالك (يُعاد تلقائياً).
+const HOUR = 60 * 60 * 1000;
+const OUTAGE_WINDOWS = { confirmation: 48, cancellation: 48, reschedule: 48, review: 24 * 7, loyalty: 24 * 7 };
+const OUTAGE_ERROR = /غير متصل/;
+const MAX_OUTAGE_RESEND = 200;
+
+const findOutageMessages = async (tenantId) => {
+  const now = Date.now();
+  const candidates = await WhatsAppMessage.find({
+    tenantId,
+    status: "failed",
+    lastError: OUTAGE_ERROR,
+    $or: Object.entries(OUTAGE_WINDOWS).map(([type, hours]) => ({ type, createdAt: { $gte: new Date(now - hours * HOUR) } })),
+  })
+    .sort({ createdAt: 1 })
+    .limit(MAX_OUTAGE_RESEND * 2)
+    .select("_id to")
+    .lean();
+  if (!candidates.length) return [];
+  const alreadyResent = new Set(
+    (await WhatsAppMessage.distinct("resendOf", { tenantId, resendOf: { $in: candidates.map((m) => m._id) } })).map(String),
+  );
+  return candidates.filter((message) => message.to && !alreadyResent.has(String(message._id))).slice(0, MAX_OUTAGE_RESEND);
+};
+
+/** حالة انقطاع واتساب للتنبيه أعلى لوحة التحكم */
+const getOutageSummary = async (req, res) => {
+  try {
+    const tenantId = new mongoose.Types.ObjectId(String(req.tenantId));
+    const tenant = await Tenant.findById(tenantId).select("whatsappSettings.isEnabled whatsappSettings.disconnectedAt").lean();
+    const settings = tenant?.whatsappSettings || {};
+    if (!settings.isEnabled) return res.json({ disconnectedAt: null, resendable: 0 });
+    const resendable = (await findOutageMessages(tenantId)).length;
+    return res.json({ disconnectedAt: settings.disconnectedAt || null, resendable });
+  } catch (error) {
+    return sendError(res, error, "تعذر تحميل حالة واتساب.");
+  }
+};
+
+/** إعادة إرسال كل ما فشل أثناء الانقطاع، بعد عودة الاتصال */
+const resendOutageMessages = async (req, res) => {
+  try {
+    const tenantId = new mongoose.Types.ObjectId(String(req.tenantId));
+    const tenant = await Tenant.findById(tenantId).select("whatsappSettings.isEnabled whatsappSettings.disconnectedAt").lean();
+    if (!tenant?.whatsappSettings?.isEnabled) return res.status(409).json({ message: "واتساب غير مفعّل للصالون." });
+    if (tenant.whatsappSettings.disconnectedAt) {
+      return res.status(409).json({ message: "رقم واتساب ما زال غير متصل. أعد الربط أولاً ثم أعد الإرسال." });
+    }
+    const messages = await findOutageMessages(tenantId);
+    let queued = 0;
+    for (const message of messages) {
+      if (await resendMessage(message._id, { tenantId })) queued += 1;
+    }
+    return res.json({ queued });
+  } catch (error) {
+    return sendError(res, error, "تعذر إعادة الإرسال.");
+  }
+};
+
 /** السوبر أدمن: كل الرسائل مع حالة الخدمة والصالونات الأكثر فشلاً */
 const listAllMessages = async (req, res) => {
   try {
@@ -139,4 +201,4 @@ const resendAnyMessage = async (req, res) => {
   }
 };
 
-module.exports = { listTenantMessages, resendTenantMessage, listAllMessages, resendAnyMessage, buildFilter };
+module.exports = { listTenantMessages, resendTenantMessage, getOutageSummary, resendOutageMessages, listAllMessages, resendAnyMessage, buildFilter, findOutageMessages };
