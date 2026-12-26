@@ -29,6 +29,11 @@ app.use((req, res, next) => {
 app.use(helmet({ contentSecurityPolicy }));
 app.use(compression());
 
+// تقارير مخالفات CSP قبل فحص المصدر: المتصفح يرسلها من صفحات معزولة (طباعة الفاتورة، إطارات
+// الدفع) بمصدر "null" فكانت تُرفض وتملأ السجل. المسار يسجّل فقط ومحدود المعدل.
+// وقبل وضع الصيانة حتى تُستقبل دائماً.
+app.use("/api/csp-report", require("./routes/cspReportRoutes"));
+
 app.use(rejectDisallowedOrigins);
 app.use(cors(corsOptions));
 
@@ -44,9 +49,6 @@ app.use(
   }),
 );
 app.use(express.urlencoded({ limit: "5mb", extended: true }));
-
-// تقارير مخالفات CSP (قبل وضع الصيانة حتى تُستقبل دائماً)
-app.use("/api/csp-report", require("./routes/cspReportRoutes"));
 
 app.use(checkMaintenanceMode);
 

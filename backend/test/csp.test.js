@@ -33,3 +33,22 @@ test("CSP is sent in report-only mode by default and allows the known third part
   assert.ok(!directives.scriptSrc.includes("'unsafe-inline'"), "inline scripts stay blocked");
   assert.ok(!directives.scriptSrc.includes("'unsafe-eval'"));
 });
+
+test("CSP reports from sandboxed pages (Origin: null) are accepted, and Cloudflare analytics is allowed", async () => {
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const res = await fetch(`${base}/api/csp-report`, {
+      method: "POST",
+      headers: { "Content-Type": "application/csp-report", Origin: "null" },
+      body: JSON.stringify({ "csp-report": { "document-uri": "about:srcdoc", "violated-directive": "img-src", "blocked-uri": "data" } }),
+    });
+    assert.equal(res.status, 204);
+  } finally {
+    console.warn = warn;
+    server.close();
+  }
+  assert.ok(directives.scriptSrc.includes("https://static.cloudflareinsights.com"));
+  assert.ok(directives.connectSrc.includes("https://cloudflareinsights.com"));
+});

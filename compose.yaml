@@ -84,6 +84,8 @@ services:
       BACKUP_UTC_HOUR: 0
     volumes:
       - ./backups:/backups
+    # نفس DNS الخارجي: الاتصال بـ MongoDB Atlas يبحث عن سجلات SRV
+    dns: *public-dns
     restart: unless-stopped
 
   cloudflared:
