@@ -26,20 +26,11 @@ const TourGuide = () => {
             ),
         },
         {
-            target: '.tour-stats',
-            content: (
-                <div className="text-right font-arabic">
-                    <h3 className="font-black text-rose-500 mb-1">نظرة سريعة</h3>
-                    <p className="text-sm font-bold text-slate-600">هنا تتابع عدد العملاء المنتظرين للحلاقة اليوم وإجمالي حجوزاتك القادمة.</p>
-                </div>
-            ),
-        },
-        {
             target: '.tour-whatsapp',
             content: (
                 <div className="text-right font-arabic">
                     <h3 className="font-black text-emerald-500 mb-1">خدمة الواتساب</h3>
-                    <p className="text-sm font-bold text-slate-600">تأكد دائماً أن هذه العلامة خضراء لضمان وصول الرسائل الآلية لعملائك.</p>
+                    <p className="text-sm font-bold text-slate-600">النقطة الخضراء بجانب واتساب تعني أن رسائل التأكيد والتذكير تصل لعملائك. إذا صارت حمراء اضغط عليها لإعادة الربط.</p>
                 </div>
             ),
         },
@@ -48,7 +39,7 @@ const TourGuide = () => {
             content: (
                 <div className="text-right font-arabic">
                     <h3 className="font-black text-slate-800 mb-1">رابط صالونك</h3>
-                    <p className="text-sm font-bold text-slate-600">انسخ هذا الرابط وشاركه في بايو الإنستجرام أو أرسله لعملائك ليبدأوا بالحجز!</p>
+                    <p className="text-sm font-bold text-slate-600">اضغط «رابط الحجز» لنسخه، وشاركه في حساباتك أو أرسله لعملائك ليحجزوا.</p>
                 </div>
             ),
         }

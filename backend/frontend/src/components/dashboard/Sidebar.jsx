@@ -4,6 +4,7 @@ import {
     BarChart3,
     CalendarDays,
     ClipboardList,
+    Check,
     Copy,
     ExternalLink,
     Headphones,
@@ -24,6 +25,19 @@ import {
     X,
 } from 'lucide-react';
 import UpgradeModal from './UpgradeModal';
+
+const UPCOMING_LIMIT = 200;
+
+const DOT_TONES = { ok: 'bg-emerald-500', warn: 'bg-amber-500', bad: 'bg-red-500', idle: 'bg-slate-300' };
+const VALUE_TONES = { ok: 'text-slate-700', warn: 'text-amber-700', bad: 'text-red-700', idle: 'text-slate-500' };
+
+const StatusDot = ({ tone, label, value }) => (
+    <span className="inline-flex items-center gap-1.5">
+        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${DOT_TONES[tone]}`} />
+        <span className="text-slate-500">{label}</span>
+        <span className={VALUE_TONES[tone]}>{value}</span>
+    </span>
+);
 
 const navSections = [
     {
@@ -69,16 +83,23 @@ const Sidebar = ({
     logoUrl,
     isOpen,
     onClose,
+    onOpenWhatsapp,
 }) => {
     const [upsellConfig, setUpsellConfig] = useState({ isOpen: false, featureName: '', requiredPlan: '', icon: '' });
     const currentPlan = subscription?.plan || 'Free';
     const todayBooked = appointments?.filter((appointment) => appointment.status === 'Booked').length || 0;
     const upcomingCount = allAppointments?.length || 0;
 
+    // رقم صغير بجانب القسم فقط عندما يدل على شيء ينتظر؛ "+200" لأن السجل يجلب أول 200 موعد
     const metrics = {
-        todayBooked,
-        upcoming: upcomingCount,
+        todayBooked: { value: todayBooked, label: String(todayBooked), title: 'بانتظار الخدمة', tone: 'bg-amber-100 text-amber-800' },
+        upcoming: { value: upcomingCount, label: upcomingCount >= UPCOMING_LIMIT ? `${UPCOMING_LIMIT}+` : String(upcomingCount), title: 'حجوزات قادمة', tone: 'bg-slate-100 text-slate-500' },
     };
+
+    const [copied, setCopied] = useState('');
+    const whatsappDown = Boolean(whatsappSettings?.isEnabled && whatsappSettings?.disconnectedAt);
+    const whatsappTone = !whatsappSettings?.isEnabled ? 'idle' : whatsappDown ? 'bad' : 'ok';
+    const whatsappLabel = !whatsappSettings?.isEnabled ? 'غير مفعّل' : whatsappDown ? 'غير متصل' : 'متصل';
 
     const selectTab = (item) => {
         if (item.premium && currentPlan !== 'Premium') {
@@ -119,9 +140,14 @@ const Sidebar = ({
         }
     };
 
-    const copyLink = async (value, successMessage) => {
-        await navigator.clipboard.writeText(value);
-        alert(successMessage);
+    const copyLink = async (id, value) => {
+        try {
+            await navigator.clipboard.writeText(value);
+            setCopied(id);
+            setTimeout(() => setCopied((current) => (current === id ? '' : current)), 2000);
+        } catch {
+            window.prompt('انسخ الرابط:', value);
+        }
     };
 
     const openPremiumLink = (url, featureName) => {
@@ -137,6 +163,16 @@ const Sidebar = ({
 
         window.open(url, '_blank');
     };
+
+    const quickLinks = [
+        { id: 'booking', label: 'رابط الحجز', icon: CalendarDays, actionIcon: Copy, title: 'نسخ رابط الحجز لإرساله للعملاء', onClick: () => copyLink('booking', `https://www.miqass.app/${slug}`) },
+        { id: 'tv', label: 'شاشة الانتظار', icon: Monitor, actionIcon: ExternalLink, premium: true, title: 'فتح شاشة التلفزيون', onClick: () => openPremiumLink(`/tv/${slug}`, 'شاشة التلفزيون التفاعلية') },
+        { id: 'kiosk', label: 'بوابة الكشك', icon: Smartphone, actionIcon: ExternalLink, premium: true, title: 'يفتح الكشك على هذا الجهاز ويفعّله لعرض الأسماء المحفوظة للعملاء', onClick: openKiosk },
+        {
+            id: 'staff', label: 'بوابة الطاقم', icon: UsersRound, actionIcon: Copy, premium: true, title: 'نسخ رابط بوابة الحلاقين',
+            onClick: () => (currentPlan !== 'Premium' ? openPremiumLink('', 'بوابة الطاقم') : copyLink('staff', `https://www.miqass.app/barber/${slug}`)),
+        },
+    ];
 
     return (
         <>
@@ -167,130 +203,106 @@ const Sidebar = ({
                     </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto px-3 py-4">
-                    <nav className="tour-tabs space-y-5">
+                <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 [scrollbar-color:theme(colors.slate.300)_transparent] [scrollbar-width:thin]">
+                    <nav className="tour-tabs space-y-5" aria-label="أقسام لوحة التحكم">
                         {navSections.map((section) => (
-                            <section key={section.title}>
-                                <p className="mb-2 px-2 text-[11px] font-black uppercase tracking-wide text-slate-400">{section.title}</p>
-                                <div className="space-y-1">
+                            <section key={section.title} aria-labelledby={`nav-${section.title}`}>
+                                <h2 id={`nav-${section.title}`} className="mb-1.5 px-3 text-[11px] font-bold text-slate-400">{section.title}</h2>
+                                <ul className="space-y-0.5">
                                     {section.items.map((item) => {
                                         const Icon = item.icon;
                                         const isActive = activeTab === item.id;
                                         const isLocked = item.premium && currentPlan !== 'Premium';
                                         const metric = item.metric ? metrics[item.metric] : null;
+                                        const showMetric = metric !== null && metric.value > 0;
 
                                         return (
-                                            <button
-                                                key={item.id}
-                                                type="button"
-                                                onClick={() => selectTab(item)}
-                                                className={`group flex h-11 w-full items-center justify-between rounded-lg px-3 text-sm font-black transition-colors ${isActive
-                                                    ? 'bg-slate-900 text-white'
-                                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
-                                                    }`}
-                                            >
-                                                <span className="flex min-w-0 items-center gap-3">
-                                                    <Icon size={18} className={isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-700'} />
-                                                    <span className="truncate">{item.label}</span>
-                                                </span>
-                                                <span className="flex items-center gap-2">
-                                                    {metric !== null && (
-                                                        <span className={`rounded-md px-2 py-0.5 text-[11px] font-black ${isActive ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-500'}`}>
-                                                            {metric}
+                                            <li key={item.id}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => selectTab(item)}
+                                                    aria-current={isActive ? 'page' : undefined}
+                                                    className={`group flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900 ${isActive
+                                                        ? 'bg-slate-900 text-white'
+                                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                                        }`}
+                                                >
+                                                    <Icon size={18} aria-hidden="true" className={`shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-600'}`} />
+                                                    <span className="min-w-0 flex-1 truncate text-right">{item.label}</span>
+                                                    {showMetric && (
+                                                        <span
+                                                            title={metric.title}
+                                                            dir="ltr"
+                                                            className={`min-w-6 rounded-md px-1.5 py-0.5 text-center text-[11px] font-black tabular-nums ${isActive ? 'bg-white/15 text-white' : metric.tone}`}
+                                                        >
+                                                            {metric.label}
                                                         </span>
                                                     )}
-                                                    {isLocked && <Lock size={14} className={isActive ? 'text-white' : 'text-slate-400'} />}
-                                                </span>
-                                            </button>
+                                                    {item.href && <ExternalLink size={14} aria-hidden="true" className={isActive ? 'text-white/60' : 'text-slate-300 group-hover:text-slate-400'} />}
+                                                    {isLocked && <Lock size={14} aria-label="ضمن باقة Premium" className={isActive ? 'text-white' : 'text-slate-400'} />}
+                                                </button>
+                                            </li>
                                         );
                                     })}
-                                </div>
+                                </ul>
                             </section>
                         ))}
+
+                        {slug && (
+                            <section className="tour-link" aria-labelledby="nav-links">
+                                <h2 id="nav-links" className="mb-1.5 px-3 text-[11px] font-bold text-slate-400">روابط الصالون</h2>
+                                <ul className="space-y-0.5">
+                                    {quickLinks.map((link) => {
+                                        const Icon = link.icon;
+                                        const isCopied = copied === link.id;
+                                        const isLocked = link.premium && currentPlan !== 'Premium';
+                                        return (
+                                            <li key={link.id}>
+                                                <button
+                                                    type="button"
+                                                    onClick={link.onClick}
+                                                    title={link.title}
+                                                    className="group flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900"
+                                                >
+                                                    <Icon size={18} aria-hidden="true" className="shrink-0 text-slate-400 group-hover:text-slate-600" />
+                                                    <span className="min-w-0 flex-1 truncate text-right">{link.label}</span>
+                                                    {isLocked ? (
+                                                        <Lock size={14} aria-label="ضمن باقة Premium" className="text-slate-400" />
+                                                    ) : (
+                                                        <span className={`inline-flex items-center gap-1 text-[11px] font-bold ${isCopied ? 'text-emerald-700' : 'text-slate-300 group-hover:text-slate-500'}`} aria-live="polite">
+                                                            {isCopied ? <><Check size={14} aria-hidden="true" /> نُسخ</> : <link.actionIcon size={14} aria-hidden="true" />}
+                                                        </span>
+                                                    )}
+                                                </button>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </section>
+                        )}
                     </nav>
-
-                    <div className="tour-stats mt-5 grid grid-cols-2 gap-2">
-                        <div className="rounded-lg border border-slate-200 bg-white p-3">
-                            <p className="text-[11px] font-black text-slate-500">بانتظار الخدمة</p>
-                            <p className="mt-1 text-2xl font-black text-slate-900">{todayBooked}</p>
-                        </div>
-                        <div className="rounded-lg border border-slate-200 bg-white p-3">
-                            <p className="text-[11px] font-black text-slate-500">حجوزات قادمة</p>
-                            <p className="mt-1 text-2xl font-black text-slate-900">{upcomingCount}</p>
-                        </div>
-                    </div>
-
-                    <div className="tour-whatsapp mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                        <div className="flex items-center justify-between gap-2 text-xs font-black">
-                            <span className="text-slate-500">حالة النظام</span>
-                            <span className={`rounded-md px-2 py-1 ${apiStatus === 'ONLINE' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                                {apiStatus === 'ONLINE' ? 'متصل' : 'تحقق'}
-                            </span>
-                        </div>
-                        <div className="mt-3 flex items-center justify-between gap-2 text-xs font-black">
-                            <span className="text-slate-500">الواتساب</span>
-                            <span className={`rounded-md px-2 py-1 ${whatsappSettings?.isEnabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
-                                {whatsappSettings?.isEnabled ? 'مفعل' : 'معطل'}
-                            </span>
-                        </div>
-                    </div>
-
-                    {slug && (
-                        <div className="tour-link mt-4 rounded-lg border border-slate-200 bg-white p-3">
-                            <p className="mb-3 text-xs font-black text-slate-500">روابط سريعة</p>
-                            <div className="space-y-2">
-                                <button
-                                    type="button"
-                                    onClick={() => copyLink(`https://www.miqass.app/${slug}`, 'تم نسخ رابط الحجز للعملاء.')}
-                                    className="flex h-10 w-full items-center justify-between rounded-lg border border-slate-200 px-3 text-xs font-black text-slate-700 hover:bg-slate-50"
-                                >
-                                    <span>رابط الحجز</span>
-                                    <Copy size={15} />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => openPremiumLink(`/tv/${slug}`, 'شاشة التلفزيون التفاعلية')}
-                                    className="flex h-10 w-full items-center justify-between rounded-lg border border-slate-200 px-3 text-xs font-black text-slate-700 hover:bg-slate-50"
-                                >
-                                    <span>شاشة الانتظار</span>
-                                    <Monitor size={15} />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={openKiosk}
-                                    title="يفتح الكشك على هذا الجهاز ويفعّله لعرض الأسماء المحفوظة للعملاء"
-                                    className="flex h-10 w-full items-center justify-between rounded-lg border border-slate-200 px-3 text-xs font-black text-slate-700 hover:bg-slate-50"
-                                >
-                                    <span>بوابة الكشك</span>
-                                    <Smartphone size={15} />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        if (currentPlan !== 'Premium') {
-                                            openPremiumLink('', 'بوابة الطاقم');
-                                            return;
-                                        }
-                                        copyLink(`https://www.miqass.app/barber/${slug}`, 'تم نسخ رابط بوابة الطاقم.');
-                                    }}
-                                    className="flex h-10 w-full items-center justify-between rounded-lg border border-slate-200 px-3 text-xs font-black text-slate-700 hover:bg-slate-50"
-                                >
-                                    <span>بوابة الطاقم</span>
-                                    <ExternalLink size={15} />
-                                </button>
-                            </div>
-                        </div>
-                    )}
                 </div>
 
-                <div className="border-t border-slate-200 p-3">
+                <div className="space-y-2 border-t border-slate-200 p-3">
+                    <div className="tour-whatsapp flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-bold">
+                        <StatusDot tone={apiStatus === 'ONLINE' ? 'ok' : apiStatus === 'CHECKING' ? 'idle' : 'warn'} label="النظام" value={apiStatus === 'ONLINE' ? 'متصل' : apiStatus === 'CHECKING' ? 'جارٍ الفحص' : 'تحقق'} />
+                        <span aria-hidden="true" className="h-3.5 w-px bg-slate-200" />
+                        <button
+                            type="button"
+                            onClick={() => { onOpenWhatsapp?.(); onClose?.(); }}
+                            className="rounded-md px-1 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-900"
+                            title="إعدادات واتساب"
+                        >
+                            <StatusDot tone={whatsappTone} label="واتساب" value={whatsappLabel} />
+                        </button>
+                    </div>
                     <a
                         href="https://wa.me/966541993290"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-900 px-3 text-sm font-black text-white hover:bg-slate-800"
+                        className="flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-900"
                     >
-                        <Headphones size={17} />
+                        <Headphones size={16} aria-hidden="true" />
                         الدعم الفني
                     </a>
                 </div>

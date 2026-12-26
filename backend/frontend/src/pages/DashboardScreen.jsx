@@ -398,6 +398,7 @@ const DashboardScreen = () => {
                     logoUrl={logoUrl}
                     isOpen={isSidebarOpen}
                     onClose={() => setIsSidebarOpen(false)}
+                    onOpenWhatsapp={() => { setSettingsPage('whatsapp'); setActiveTab('settings'); window.scrollTo({ top: 0 }); }}
                 />
 
                 <div className="flex min-w-0 flex-1 flex-col">
