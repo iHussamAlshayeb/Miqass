@@ -274,8 +274,8 @@ const SettingsTab = ({
                 } catch (err) { console.error(err); }
                 setIsWaLoading(false);
             }, 3000);
-        } catch {
-            alert('حدث خطأ أثناء الاتصال بالخادم، يرجى المحاولة لاحقاً.');
+        } catch (err) {
+            alert(err.response?.data?.message || 'حدث خطأ أثناء الاتصال بالخادم، يرجى المحاولة لاحقاً.');
             setIsWaLoading(false);
         }
     };

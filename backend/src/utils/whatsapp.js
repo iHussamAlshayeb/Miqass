@@ -55,6 +55,11 @@ const sendThroughProvider = async (tenant, credential, body, options) => {
 const postText = async (tenant, credential, body, options = {}) => {
   try {
     const response = await sendThroughProvider(tenant, credential, body, options);
+    // WaSender يرفض أحياناً برد 200 و success:false بدل خطأ HTTP
+    if (response?.data?.success === false) {
+      if (!isWhatsiTenant(tenant) && isSessionDisconnectedError({ response })) await markSessionDisconnected(tenant);
+      return response;
+    }
     if (isSessionDisconnected(tenant)) await markSessionConnected(tenant);
     return response;
   } catch (error) {

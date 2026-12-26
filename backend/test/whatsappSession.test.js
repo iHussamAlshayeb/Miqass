@@ -97,3 +97,48 @@ test("message info the provider will not give (422) stops being polled, quietly"
   assert.deepEqual(info, { unavailable: true });
   assert.equal(warned, false);
 });
+
+test("WaSender's 200 success:false 'session not connected' reply also records the outage", async (t) => {
+  const updates = stubTenant(t);
+  const original = axios.post;
+  axios.post = async () => ({ data: { success: false, message: "Your Whatsapp Session is not connected please connect your session first." } });
+  t.after(() => { axios.post = original; });
+
+  const response = await postText(salon({ disconnectedAt: new Date(0) }), "k-1", { to: "966555555555", text: "hi" });
+  assert.equal(response.data.success, false, "the caller still sees the refusal");
+  assert.equal(updates.length, 1, "records the outage and does not clear it");
+  assert.equal(updates[0].update.$set["whatsappSettings.sessionStatus"], "DISCONNECTED");
+});
+
+test("re-linking reuses the salon's existing WaSender session instead of creating another", async (t) => {
+  const { createWhatsappSession } = require("../src/controllers/whatsappController");
+  const updates = stubTenant(t);
+  Tenant.findById = () => ({ select() { return this; }, lean: async () => ({ _id: TENANT_ID, slug: "balloon", whatsappSettings: { provider: "wasender", sessionId: "123499", apiKey: encrypt("k-1") } }) });
+  const calls = [];
+  const original = axios.post;
+  axios.post = async (url) => { calls.push(url); return { data: { success: true } }; };
+  t.after(() => { axios.post = original; });
+
+  const res = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
+  await createWhatsappSession({ tenantId: TENANT_ID, body: { provider: "wasender" } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(calls, ["https://www.wasenderapi.com/api/whatsapp-sessions/123499/connect"]);
+  assert.equal(updates[0].update.$set["whatsappSettings.sessionStatus"], "STARTING");
+});
+
+test("hitting the WaSender session limit returns a clear message", async (t) => {
+  const { createWhatsappSession } = require("../src/controllers/whatsappController");
+  stubTenant(t);
+  Tenant.findById = () => ({ select() { return this; }, lean: async () => ({ _id: TENANT_ID, slug: "balloon", whatsappSettings: {} }) });
+  const original = axios.post;
+  const env = process.env.BACKEND_URL;
+  process.env.BACKEND_URL = "https://www.miqass.app";
+  axios.post = async () => { throw Object.assign(new Error("422"), { response: { status: 422, data: { success: false, message: "You have reached your WhatsApp session limit. Please upgrade your plan to add more sessions." } } }); };
+  const err = console.error; console.error = () => {};
+  t.after(() => { axios.post = original; process.env.BACKEND_URL = env; console.error = err; });
+
+  const res = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
+  await createWhatsappSession({ tenantId: TENANT_ID, body: { provider: "wasender" } }, res);
+  assert.equal(res.statusCode, 409);
+  assert.match(res.body.message, /للحد الأقصى من الجلسات/);
+});

@@ -148,6 +148,27 @@ const safelyMatchesSecret = (receivedSecret, expectedSecret) => {
   );
 };
 
+const SESSION_LIMIT_PATTERN = /session limit|upgrade your plan/i;
+
+// يرجع true إذا قبل WaSender إعادة تشغيل الجلسة، وfalse إذا لم تعد موجودة (فننشئ جلسة جديدة)
+const reconnectWasenderSession = async (sessionId) => {
+  try {
+    await axios.post(
+      `https://www.wasenderapi.com/api/whatsapp-sessions/${encodeURIComponent(sessionId)}/connect`,
+      {},
+      { headers: { Authorization: `Bearer ${process.env.WASENDER_MASTER_TOKEN}` }, timeout: 15000 },
+    );
+    console.log(`🔁 أُعيد تشغيل جلسة WaSender ${sessionId} لإعادة الربط.`);
+    return true;
+  } catch (error) {
+    const status = error.response?.status;
+    if (status === 404) return false;
+    // "متصلة بالفعل" أو "قيد التشغيل" تعني أن الجلسة موجودة: صفحة الربط تجلب حالتها ورمزها
+    console.warn(`⚠️ إعادة تشغيل جلسة WaSender ${sessionId}:`, error.response?.data || error.message);
+    return status !== undefined && status < 500;
+  }
+};
+
 const createWhatsappSession = async (req, res) => {
   const requestedProvider = String(req.body?.provider || "wasender").toLowerCase();
   if (!WHATSAPP_PROVIDERS.includes(requestedProvider)) {
@@ -161,9 +182,29 @@ const createWhatsappSession = async (req, res) => {
     const tenantId = req.tenantId;
 
     const tenant = await Tenant.findById(tenantId)
-      .select("slug ownerPhone")
+      .select("slug ownerPhone whatsappSettings.provider whatsappSettings.sessionId whatsappSettings.apiKey")
       .lean();
     if (!tenant) return res.status(404).json({ message: "الصالون غير موجود" });
+
+    // للصالون جلسة WaSender سابقة (انفصل الرقم): نعيد تشغيلها لتظهر رمز QR جديد بدل إنشاء
+    // جلسة أخرى، فإنشاء جلسة جديدة يستهلك حد الجلسات في حساب WaSender ويُرفض عند بلوغه
+    const existingSessionId = tenant.whatsappSettings?.provider !== "whatsi" ? tenant.whatsappSettings?.sessionId : null;
+    if (existingSessionId && tenant.whatsappSettings?.apiKey) {
+      const reconnected = await reconnectWasenderSession(existingSessionId);
+      if (reconnected) {
+        await Tenant.updateOne(
+          { _id: tenantId },
+          {
+            $set: {
+              "whatsappSettings.provider": "wasender",
+              "whatsappSettings.sessionStatus": "STARTING",
+              "whatsappSettings.isEnabled": true,
+            },
+          },
+        );
+        return res.status(200).json({ message: "أُعيد تشغيل جلسة الواتساب، امسح رمز QR الجديد.", reconnected: true });
+      }
+    }
 
     let cleanPhone = "966500000000";
     if (tenant.ownerPhone) {
@@ -264,6 +305,9 @@ const createWhatsappSession = async (req, res) => {
       "❌ WASender API Error Details:",
       error.response?.data || error.message,
     );
+    if (SESSION_LIMIT_PATTERN.test(String(error.response?.data?.message || ""))) {
+      return res.status(409).json({ message: "وصل حساب WaSender للحد الأقصى من الجلسات. احذف جلسة غير مستخدمة من لوحة WaSender أو رقِّ الباقة، ثم أعد المحاولة." });
+    }
     res.status(500).json({ message: "حدث خطأ في الاتصال بمزود خدمة الواتساب" });
   }
 };
