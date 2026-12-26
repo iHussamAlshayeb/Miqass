@@ -30,7 +30,9 @@ test("full disconnect clears every linking field but keeps the seller address", 
     assert.equal(set[`taxSettings.zakaty.${key}`], "", key);
   }
   assert.equal(set["taxSettings.zakaty.setup"].status, "");
-  assert.equal(Object.keys(set).some((key) => key.includes("seller") || key.includes("taxNumber")), false);
+  // العنوان والرقم الضريبي يبقيان (يُطبعان على الفاتورة)؛ فقط علامة مزامنته مع Zakaty تُمسح
+  assert.equal(Object.keys(set).some((key) => key === "taxSettings.zakaty.seller" || key.startsWith("taxSettings.zakaty.seller.") || key.includes("taxNumber")), false);
+  assert.equal(set["taxSettings.zakaty.sellerProfileSyncedAt"], null);
   assert.equal(res.body.config.isProvisioned, false);
   assert.equal(res.body.config.seller.city, "الرياض");
 });

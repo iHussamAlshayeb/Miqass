@@ -1,7 +1,15 @@
+// عميل خدمة Zakaty (وسيط الفوترة الإلكترونية مع هيئة الزكاة) على API v2.
+// مفتاحان، كلاهما في x-api-key ولا يخرجان من الخادم:
+//  - مفتاح التهيئة (integration:manage) لمقص: ربط الصالون، إصدار مفتاحه، عنوانه، والـ Webhook
+//  - مفتاح الصالون: تفعيل جهازه وإرسال فواتيره (الصالون مفهوم من المفتاح، لا يُرسل tenantId)
 const axios = require('axios');
 const fs = require('node:fs');
 const { decrypt } = require('../utils/encryption');
 const { isZakatyEnabled, zakatyDisabledError } = require('../utils/zakatySwitch');
+
+const DEFAULT_TIMEOUT = 15000;
+// التفعيل يصدر الشهادات ويرسل فواتير الامتثال لهيئة الزكاة في طلب واحد؛ أقل من حد Cloudflare (100 ثانية)
+const ACTIVATE_TIMEOUT = 90000;
 
 const getBaseUrl = () => {
   if (!isZakatyEnabled()) throw zakatyDisabledError();
@@ -40,89 +48,70 @@ const getProvisioningConfig = () => {
   return { apiKey, environment };
 };
 
-const provisioningRequestConfig = () => ({
+const url = (path) => new URL(path, getBaseUrl()).href;
+const enc = encodeURIComponent;
+
+// get/post/put بدل axios(config) حتى تبقى الطلبات قابلة للمراقبة في الاختبارات
+const send = (method, target, data, config) => (method === 'get'
+  ? axios.get(target, config)
+  : axios[method](target, data, config)).then((response) => response.data);
+
+const provisioning = (method, path, data, timeout = DEFAULT_TIMEOUT) => send(method, url(path), data, {
   headers: { 'x-api-key': getProvisioningConfig().apiKey, 'content-type': 'application/json' },
-  timeout: 12000,
+  timeout,
 });
 
-const connectZakatySalon = async (payload) => {
-  const base = getBaseUrl();
-  const response = await axios.post(new URL('/api/onboarding/connect', base).href, payload, provisioningRequestConfig());
-  return response.data;
-};
-
-const issueZakatySalonKey = async (tenantId, name) => {
-  const base = getBaseUrl();
-  const response = await axios.post(
-    new URL(`/api/integration/tenants/${encodeURIComponent(tenantId)}/api-keys`, base).href,
-    { name }, provisioningRequestConfig(),
-  );
-  return response.data;
-};
-
-const revokeZakatySalonKey = async (keyId) => {
-  const base = getBaseUrl();
-  await axios.post(
-    new URL(`/api/integration/api-keys/${encodeURIComponent(keyId)}/revoke`, base).href,
-    {}, provisioningRequestConfig(),
-  );
-};
-
-const getZakatyEgsUnit = async (tenant) => {
-  const base = getBaseUrl();
-  const egsUnitId = tenant.taxSettings.zakaty.egsUnitId;
-  const response = await axios.get(new URL(`/api/egs-units/${encodeURIComponent(egsUnitId)}`, base).href, {
-    headers: { 'x-api-key': getApiKey(tenant) }, timeout: 12000,
-  });
-  return response.data;
-};
-
-const runZakatyDeviceStep = async (tenant, step, body = {}) => {
-  const paths = {
-    csr: 'generate-csr', compliance: 'request-compliance-csid',
-    check: 'run-compliance-check', production: 'request-production-csid',
-  };
-  if (!Object.hasOwn(paths, step)) throw new Error('خطوة تجهيز EGS غير معروفة.');
-  const base = getBaseUrl();
-  const egsUnitId = tenant.taxSettings.zakaty.egsUnitId;
-  await axios.post(new URL(`/api/egs-units/${encodeURIComponent(egsUnitId)}/${paths[step]}`, base).href, body, {
-    headers: { 'x-api-key': getApiKey(tenant), 'content-type': 'application/json' }, timeout: 60000,
-  });
-  return getZakatyEgsUnit(tenant);
-};
-
-const requestConfig = (tenant, externalInvoiceId) => ({
+const asTenant = (tenant, method, path, { data, params, requestId, timeout = DEFAULT_TIMEOUT } = {}) => send(method, url(path), data, {
+  params,
   headers: {
     'x-api-key': getApiKey(tenant),
-    'x-request-id': externalInvoiceId,
     'content-type': 'application/json',
+    ...(requestId ? { 'x-request-id': requestId } : {}),
   },
-  timeout: 12000,
+  timeout,
 });
 
+// --- الربط (نفس مسارات v1 في توثيق v2) ---
+const connectZakatySalon = (payload) => provisioning('post', '/api/onboarding/connect', payload);
+const issueZakatySalonKey = (zakatyTenantId, name) =>
+  provisioning('post', `/api/integration/tenants/${enc(zakatyTenantId)}/api-keys`, { name });
+const revokeZakatySalonKey = (keyId) =>
+  provisioning('post', `/api/integration/api-keys/${enc(keyId)}/revoke`, {}).then(() => undefined);
+
+// --- v2 ---
+/** عنوان البائع يُحفظ مرة واحدة في Zakaty (الاسم والرقم الضريبي والسجل من بيانات المنشأة) */
+const saveZakatySellerProfile = (zakatyTenantId, address) =>
+  provisioning('put', `/api/v2/tenants/${enc(zakatyTenantId)}/seller-profile`, address);
+
+/**
+ * تفعيل جهاز الصالون: CSR ثم شهادة الامتثال (تحتاج OTP من منصة فاتورة) ثم فواتير الامتثال
+ * ثم شهادة الإنتاج. الخطوات المنجزة تُتخطى، فإعادة الطلب آمنة. بدون OTP يجهز CSR ويرد OTP_REQUIRED.
+ */
+const activateZakatyDevice = (tenant, otp) => asTenant(tenant, 'post',
+  `/api/v2/egs-units/${enc(tenant.taxSettings.zakaty.egsUnitId)}/activate`,
+  { data: otp ? { otp } : {}, timeout: ACTIVATE_TIMEOUT });
+
+/** حساب الصالون كما يراه Zakaty: العنوان، الأجهزة، readyToInvoice، والخطوات الناقصة */
+const getZakatyAccount = (tenant) => asTenant(tenant, 'get', '/api/v2/me');
+
+const submitZakatyInvoice = (tenant, payload) => {
+  // النتائج تصل للـ Webhook الافتراضي لمقص؛ callbackUrl لكل فاتورة لم يعد لازماً
+  const { callbackUrl, ...body } = payload || {};
+  return asTenant(tenant, 'post', '/api/v2/invoices', { data: body, requestId: body.externalInvoiceId });
+};
+
 const getZakatyInvoiceStatus = async (tenant, externalInvoiceId) => {
-  const base = getBaseUrl();
   try {
-    const response = await axios.get(new URL('/api/integration/invoices/status', base).href, {
-      ...requestConfig(tenant, externalInvoiceId),
-      params: { externalInvoiceId },
-    });
-    return response.data;
+    return await asTenant(tenant, 'get', `/api/v2/invoices/${enc(externalInvoiceId)}`, { requestId: externalInvoiceId });
   } catch (error) {
     if (error.response?.status === 404) return null;
     throw error;
   }
 };
 
-const submitZakatyInvoice = async (tenant, payload) => {
-  const base = getBaseUrl();
-  const response = await axios.post(
-    new URL('/api/integration/invoices/submit', base).href,
-    payload,
-    requestConfig(tenant, payload.externalInvoiceId),
-  );
-  return response.data;
-};
+const getZakatyWebhook = () => provisioning('get', '/api/v2/webhook');
+const setZakatyWebhook = (webhookUrl) => provisioning('put', '/api/v2/webhook', { url: webhookUrl });
+const testZakatyWebhook = () => provisioning('post', '/api/v2/webhook/test', {});
 
 const normalizeZakatyResult = (result) => {
   const status = String(result?.zatcaStatus || 'unknown').toLowerCase();
@@ -145,10 +134,46 @@ const normalizeZakatyResult = (result) => {
   };
 };
 
+// رموز أخطاء v2 الثابتة بعبارة يفهمها صاحب الصالون
+const CODE_MESSAGES = {
+  VALIDATION_FAILED: 'بيانات غير مكتملة أو غير صحيحة.',
+  UNAUTHORIZED: 'مفتاح Zakaty غير صالح أو أُلغي. ألغِ الربط ثم اربط الصالون من جديد.',
+  FORBIDDEN: 'المفتاح لا يملك صلاحية هذه العملية.',
+  TENANT_ACCESS_DENIED: 'المفتاح لا يخص هذه المنشأة.',
+  TENANT_KEY_REQUIRED: 'الإرسال يحتاج مفتاح الصالون، وليس مفتاح التهيئة.',
+  SELLER_PROFILE_INCOMPLETE: 'عنوان المنشأة ناقص في Zakaty. أكمله واحفظه من إعدادات الفوترة الإلكترونية.',
+  EGS_UNIT_REQUIRED: 'للمنشأة أكثر من جهاز في Zakaty؛ حدد الجهاز.',
+  NO_EGS_UNIT: 'لا يوجد جهاز فوترة للمنشأة في Zakaty.',
+  EGS_UNIT_NOT_ACTIVE: 'جهاز الفوترة لم يُفعَّل بعد. أكمل الربط برمز OTP.',
+  OTP_REQUIRED: 'أدخل رمز OTP من منصة فاتورة لإكمال التفعيل.',
+  COMPLIANCE_CHECK_FAILED: 'لم تقبل هيئة الزكاة فواتير الامتثال. راجع بيانات المنشأة ثم أعد المحاولة.',
+  IDEMPOTENCY_CONFLICT: 'الفاتورة أُرسلت سابقاً ببيانات مختلفة.',
+  INVOICE_ALREADY_ACCEPTED: 'الفاتورة مقبولة مسبقاً لدى هيئة الزكاة.',
+  INVOICE_NOT_FOUND: 'الفاتورة غير موجودة لدى Zakaty.',
+  TENANT_ENVIRONMENT_MISMATCH: 'بيئة المنشأة في Zakaty لا تطابق إعداد الخادم.',
+  WEBHOOK_URL_NOT_ALLOWED: 'رابط استقبال النتائج غير مقبول؛ يجب أن يكون HTTPS عاماً.',
+  RATE_LIMITED: 'ضغط على خدمة Zakaty، حاول بعد قليل.',
+  UPSTREAM_ERROR: 'تعذر الاتصال بهيئة الزكاة حالياً. أعد المحاولة لاحقاً بنفس الفاتورة.',
+};
+
+const zakatyErrorCode = (error) => String(error?.response?.data?.code || '');
+
 const summarizeZakatyError = (error) => {
-  const status = Number(error.response?.status || error.statusCode || 0);
-  const message = String(error.response?.data?.message || error.message || 'تعذر الاتصال بخدمة Zakaty.').slice(0, 300);
-  return { status, message };
+  const status = Number(error?.response?.status || error?.statusCode || error?.status || 0);
+  const code = String(error?.response?.data?.code || '');
+  const data = error?.response?.data || {};
+  let message = CODE_MESSAGES[code] || String(data.message || error?.message || 'تعذر الاتصال بخدمة Zakaty.');
+  if (code === 'VALIDATION_FAILED' && Array.isArray(data.issues) && data.issues.length) {
+    const fields = data.issues.map((issue) => issue.path || issue.field).filter(Boolean).slice(0, 4).join('، ');
+    if (fields) message = `${message} (${fields})`;
+  }
+  if (code === 'ACTIVATION_STEP_FAILED') {
+    const step = data.details?.failedStep;
+    message = step === 'request_compliance_csid'
+      ? 'رفضت هيئة الزكاة رمز OTP. أنشئ رمزاً جديداً من منصة فاتورة وأدخله خلال صلاحيته.'
+      : `توقف تفعيل الجهاز عند خطوة ${step || 'غير معروفة'}. أعد المحاولة؛ الخطوات المنجزة لا تتكرر.`;
+  }
+  return { status, code, message: message.slice(0, 300) };
 };
 
 module.exports = {
@@ -157,10 +182,15 @@ module.exports = {
   connectZakatySalon,
   issueZakatySalonKey,
   revokeZakatySalonKey,
-  getZakatyEgsUnit,
-  runZakatyDeviceStep,
-  getZakatyInvoiceStatus,
+  saveZakatySellerProfile,
+  activateZakatyDevice,
+  getZakatyAccount,
   submitZakatyInvoice,
+  getZakatyInvoiceStatus,
+  getZakatyWebhook,
+  setZakatyWebhook,
+  testZakatyWebhook,
   normalizeZakatyResult,
   summarizeZakatyError,
+  zakatyErrorCode,
 };

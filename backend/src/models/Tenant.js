@@ -104,12 +104,18 @@ const tenantSchema = new mongoose.Schema(
           lockUntil: { type: Date, default: null },
           nextAttemptAt: { type: Date, default: null },
           complianceCheckedAt: { type: Date, default: null },
+          // وقت اكتمال التفعيل: الإرسال التلقائي يشمل المبيعات من هذا الوقت فقط
+          readyAt: { type: Date, default: null },
         },
+        // آخر حفظ ناجح لعنوان البائع في Zakaty (API v2 seller profile)
+        sellerProfileSyncedAt: { type: Date, default: null },
         seller: {
           legalName: { type: String, default: "" },
           crNumber: { type: String, default: "" },
           street: { type: String, default: "" },
           buildingNumber: { type: String, default: "" },
+          district: { type: String, default: "" },
+          additionalNumber: { type: String, default: "" },
           city: { type: String, default: "" },
           postalCode: { type: String, default: "" },
         },

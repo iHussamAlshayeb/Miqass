@@ -4,6 +4,7 @@ const os = require("os");
 const Appointment = require("../models/Appointment");
 const Tenant = require("../models/Tenant");
 const { processPendingZakatySetups } = require('../services/zakatySetupService');
+const { runZakatyAutoSubmit } = require('../services/zakatyAutoSubmit');
 const { isZakatyEnabled } = require('./zakatySwitch');
 const Campaign = require("../models/Campaign");
 const Customer = require("../models/Customer");
@@ -917,6 +918,8 @@ const startCronJobs = () => {
 
   schedule("* * * * *", () => isZakatyEnabled() && processPendingZakatySetups().catch((error) =>
     console.error('Zakaty setup recovery failed:', error.message)));
+  // إرسال المبيعات المدفوعة لهيئة الزكاة تلقائياً، وحسم النتائج المعلّقة
+  schedule("*/2 * * * *", () => isZakatyEnabled() && runZakatyAutoSubmit());
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

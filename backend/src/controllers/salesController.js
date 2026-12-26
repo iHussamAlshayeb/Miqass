@@ -738,18 +738,10 @@ const getZakatyReadiness = async (req, res) => {
       SaleItem.find({ tenantId: req.tenantId, saleId: sale._id }).lean(),
     ]);
     const result = prepareZakatyInvoice({ tenant, sale, items, baseUrl: process.env.ZAKATY_BASE_URL });
-    if (result.ready && tenant.taxSettings?.zakaty?.tenantId) {
-      const { getZakatyEgsUnit } = require('../services/zakatyClient');
-      try {
-        const unit = await getZakatyEgsUnit(tenant);
-        if (unit.status !== 'production_ready' || !unit.hasProductionCsid) {
-          result.ready = false;
-          result.issues.push('وحدة EGS لم تكمل إعداد شهادة الإنتاج في Zakaty.');
-        }
-      } catch {
-        result.ready = false;
-        result.issues.push('تعذر التحقق من جاهزية وحدة EGS في Zakaty.');
-      }
+    // جاهزية الجهاز تُعرف من حالة الربط المحلية (تتحدث عند التفعيل)، دون اتصال بكل فحص
+    if (result.ready && tenant.taxSettings?.zakaty?.tenantId && tenant.taxSettings.zakaty.setup?.status !== 'ready') {
+      result.ready = false;
+      result.issues.push('جهاز الفوترة لم يُفعَّل بعد. أكمل الربط برمز OTP من الإعدادات.');
     }
     return res.json({ ready: result.ready, issues: result.issues, invoiceNumber: sale.invoiceNumber, zakatyStatus: sale.zakaty?.status || 'NotSubmitted' });
   } catch (error) {

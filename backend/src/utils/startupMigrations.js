@@ -188,6 +188,22 @@ const cleanupPaddingBlocks = async () => {
   }
 };
 
+// ربط Zakaty من الإصدار الأول (خطوات منفصلة): الصالونات الجاهزة تبدأ الإرسال التلقائي من الآن،
+// وحالة "finalizing" تكمل بالتفعيل الموحد، وعنوانها يُحفظ في Zakaty عند أول حفظ من الإعدادات
+const migrateZakatyV2 = async () => {
+  const ready = await Tenant.updateMany(
+    { "taxSettings.zakaty.setup.status": "ready", "taxSettings.zakaty.setup.readyAt": null },
+    { $set: { "taxSettings.zakaty.setup.readyAt": new Date() } },
+  );
+  const finalizing = await Tenant.updateMany(
+    { "taxSettings.zakaty.setup.status": "finalizing" },
+    { $set: { "taxSettings.zakaty.setup.status": "activating" } },
+  );
+  if (ready.modifiedCount || finalizing.modifiedCount) {
+    console.log(`🧾 Zakaty v2: ${ready.modifiedCount} صالون جاهز للإرسال التلقائي، ${finalizing.modifiedCount} يكمل التفعيل.`);
+  }
+};
+
 const runStartupMigrations = async () => {
   for (const migration of [
     migratePaymentAndTaxSettings,
@@ -195,6 +211,7 @@ const runStartupMigrations = async () => {
     upgradeStoredSecrets,
     compressStoredLogos,
     cleanupPaddingBlocks,
+    migrateZakatyV2,
   ]) {
     try {
       await migration();

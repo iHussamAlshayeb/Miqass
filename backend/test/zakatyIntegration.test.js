@@ -17,8 +17,8 @@ const tenant = {
       apiKey: 'encrypted-key',
       egsUnitId: '11b159de-6f90-4215-9e50-a10824fc2838',
       seller: {
-        crNumber: '1010000000', street: 'شارع الملك', buildingNumber: '1234',
-        city: 'الرياض', postalCode: '12211',
+        legalName: 'شركة بالون للحلاقة', crNumber: '1010000000', street: 'شارع الملك', buildingNumber: '1234',
+        district: 'العليا', city: 'الرياض', postalCode: '12211',
       },
     },
   },
@@ -40,8 +40,12 @@ test('Zakaty config presenter never exposes the API key', () => {
   const config = presentZakatyConfig(tenant);
   assert.equal(config.hasApiKey, true);
   assert.equal(JSON.stringify(config).includes('encrypted-key'), false);
-  assert.equal(validateZakatyConfig({ egsUnitId: config.egsUnitId, seller: config.seller }), null);
-  assert.ok(validateZakatyConfig({ egsUnitId: 'bad', seller: config.seller }));
+  assert.equal(validateZakatyConfig({ seller: config.seller }), null);
+  // العنوان الوطني كما تطلبه هيئة الزكاة: مبنى 4 أرقام، رمز بريدي 5، والحي مطلوب
+  assert.match(validateZakatyConfig({ seller: { ...config.seller, buildingNumber: '12' } }), /4 أرقام/);
+  assert.match(validateZakatyConfig({ seller: { ...config.seller, postalCode: '1221' } }), /5 أرقام/);
+  assert.match(validateZakatyConfig({ seller: { ...config.seller, district: '' } }), /الحي/);
+  assert.equal(validateZakatyConfig({ seller: { ...config.seller, buildingNumber: '١٢٣٤' } }), null, 'Arabic digits are accepted');
 });
 
 test('provisioning uses the stable Miqass salon id and real taxpayer identity', () => {
@@ -68,6 +72,8 @@ test('paid POS items map to VAT-inclusive Zakaty lines and stable invoice id', (
   assert.equal(result.payload.items[0].priceIncludesVat, true);
   assert.equal(result.payload.items[0].vatRate, 15);
   assert.equal(result.payload.items[1].name, 'منتج');
+  assert.equal(result.payload.seller.district, 'العليا');
+  assert.equal(result.payload.egsUnitId, tenant.taxSettings.zakaty.egsUnitId);
 });
 
 test('cash buyer needs no invented address for a simplified invoice', () => {
@@ -83,14 +89,13 @@ test('unpaid or inconsistent sales are blocked before any integration', () => {
   assert.ok(result.issues.some((issue) => issue.includes('لا يطابق')));
 });
 
-test('an appointment sale cannot enter Zakaty before legacy invoice reconciliation', () => {
+test('a sale from a booking is reported like any other paid sale', () => {
   const result = prepareZakatyInvoice({
     tenant,
     sale: { ...sale, appointmentId: '507f1f77bcf86cd799439013' },
     items, buyer, baseUrl: 'https://zatca.example.com',
   });
-  assert.equal(result.ready, false);
-  assert.ok(result.issues.some((issue) => issue.includes('المزدوج')));
+  assert.equal(result.ready, true, result.issues.join(' | '));
 });
 
 test('a refund becomes a credit note linked to the accepted original invoice', () => {

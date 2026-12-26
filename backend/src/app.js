@@ -42,13 +42,16 @@ app.use(
     limit: "5mb",
     // Webhook Whatsi يُتحقق من توقيعه على الجسم الخام كما وصل
     verify: (req, res, buf) => {
-      if (req.originalUrl?.startsWith("/api/whatsapp/whatsi/webhook")) {
+      if (req.originalUrl?.startsWith("/api/whatsapp/whatsi/webhook") || req.originalUrl?.startsWith("/api/webhooks/zatca")) {
         req.rawBody = buf.toString("utf8");
       }
     },
   }),
 );
 app.use(express.urlencoded({ limit: "5mb", extended: true }));
+
+// نتائج الفواتير من Zakaty (موقّعة)، قبل وضع الصيانة حتى لا تضيع أثناءه
+app.post("/api/webhooks/zatca", require("./services/zakatyWebhook").handleZakatyWebhook);
 
 app.use(checkMaintenanceMode);
 

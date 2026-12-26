@@ -1,6 +1,39 @@
 const VAT_NUMBER = /^3\d{13}3$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+// بيانات البائع: الاسم والسجل يحددان الهوية في Zakaty، والباقي العنوان الوطني
+const SELLER_FIELDS = ['legalName', 'crNumber', 'street', 'buildingNumber', 'district', 'additionalNumber', 'city', 'postalCode'];
+const ADDRESS_FIELDS = ['street', 'buildingNumber', 'district', 'additionalNumber', 'city', 'postalCode'];
+
+// "finalizing" حالة من مسار v1 (خطوات منفصلة)؛ في v2 هي نفس "activating"
+const normalizeSetupStatus = (status) => (status === 'finalizing' ? 'activating' : status || '');
+
+const toLatinDigits = (value) => String(value ?? '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+
+/** ينظف حقول البائع: مسافات زائدة، والأرقام العربية إلى لاتينية في الحقول الرقمية */
+const normalizeSeller = (seller = {}) => {
+  const clean = {};
+  for (const key of SELLER_FIELDS) {
+    const raw = typeof seller?.[key] === 'string' ? seller[key].trim() : '';
+    clean[key] = ['crNumber', 'buildingNumber', 'additionalNumber', 'postalCode'].includes(key) ? toLatinDigits(raw).replace(/\s+/g, '') : raw;
+  }
+  return clean;
+};
+
+/** العنوان كما يطلبه Zakaty v2 (BR-KSA-37: مبنى 4 أرقام، BR-KSA-66: رمز بريدي 5 أرقام) */
+const zakatySellerAddress = (seller) => {
+  const clean = normalizeSeller(seller);
+  return {
+    street: clean.street,
+    buildingNumber: clean.buildingNumber,
+    district: clean.district,
+    ...(clean.additionalNumber ? { additionalNumber: clean.additionalNumber } : {}),
+    city: clean.city,
+    postalCode: clean.postalCode,
+    country: 'SA',
+  };
+};
+
 const formatRiyadhDateTime = (value) => {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -13,38 +46,40 @@ const presentZakatyConfig = (tenant) => {
   const settings = tenant?.taxSettings?.zakaty || {};
   return {
     hasApiKey: !!settings.apiKey,
-    egsUnitId: settings.egsUnitId || '',
     isProvisioned: !!settings.tenantId,
     keyIssuePending: !!settings.keyIssuingAt,
-    setupStatus: settings.setup?.status || '',
+    setupStatus: normalizeSetupStatus(settings.setup?.status),
     setupError: settings.setup?.error || '',
-    seller: {
-      legalName: settings.seller?.legalName || '',
-      crNumber: settings.seller?.crNumber || '',
-      street: settings.seller?.street || '',
-      buildingNumber: settings.seller?.buildingNumber || '',
-      city: settings.seller?.city || '',
-      postalCode: settings.seller?.postalCode || '',
-    },
+    readyAt: settings.setup?.readyAt || null,
+    // العنوان المحفوظ محلياً لم يصل Zakaty بعد (ربط قديم قبل v2، أو تعذر الحفظ)
+    sellerProfilePending: !!settings.tenantId && !settings.sellerProfileSyncedAt,
+    seller: Object.fromEntries(SELLER_FIELDS.map((key) => [key, settings.seller?.[key] || ''])),
   };
+};
+
+const FIELD_LABELS = {
+  legalName: 'الاسم القانوني للمنشأة', crNumber: 'رقم السجل التجاري', street: 'الشارع',
+  buildingNumber: 'رقم المبنى', district: 'الحي', additionalNumber: 'الرقم الإضافي', city: 'المدينة', postalCode: 'الرمز البريدي',
 };
 
 const validateSeller = (seller, requireLegalName = false) => {
   if (!seller || typeof seller !== 'object' || Array.isArray(seller)) return 'بيانات البائع مطلوبة.';
-  const limits = { crNumber: 30, street: 200, buildingNumber: 20, city: 100, postalCode: 20 };
-  if (requireLegalName || seller.legalName) limits.legalName = 200;
+  const clean = normalizeSeller(seller);
+  const limits = { crNumber: 30, street: 200, district: 100, city: 100 };
+  if (requireLegalName || clean.legalName) limits.legalName = 200;
   for (const [key, max] of Object.entries(limits)) {
-    const value = seller[key];
-    if (typeof value !== 'string' || !value.trim() || value.trim().length > max) return `حقل ${key} غير صالح.`;
+    if (!clean[key] || clean[key].length > max) return `${FIELD_LABELS[key]} مطلوب.`;
   }
-  if (seller.crNumber.trim().length < 3 || seller.postalCode.trim().length < 3) return 'السجل التجاري أو الرمز البريدي غير صالح.';
+  if (!/^\d{10}$/.test(clean.crNumber)) return 'رقم السجل التجاري 10 أرقام.';
+  if (!/^\d{4}$/.test(clean.buildingNumber)) return 'رقم المبنى 4 أرقام كما في العنوان الوطني.';
+  if (clean.additionalNumber && !/^\d{4}$/.test(clean.additionalNumber)) return 'الرقم الإضافي 4 أرقام كما في العنوان الوطني.';
+  if (!/^\d{5}$/.test(clean.postalCode)) return 'الرمز البريدي 5 أرقام.';
   return null;
 };
 
+/** حفظ العنوان من الإعدادات: الاسم والسجل لا يتغيران بعد الربط، فيكفي التحقق من العنوان */
 const validateZakatyConfig = (input) => {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return 'بيانات الربط غير صالحة.';
-  if (input.apiKey !== undefined && (typeof input.apiKey !== 'string' || input.apiKey.length > 512)) return 'مفتاح API غير صالح.';
-  if (typeof input.egsUnitId !== 'string' || !UUID.test(input.egsUnitId)) return 'معرّف وحدة EGS غير صالح.';
   return validateSeller(input.seller);
 };
 
@@ -53,16 +88,17 @@ const prepareZakatyProvisioning = (tenant, seller, environment, taxNumber = tena
   if (sellerError) return { error: sellerError };
   if (!VAT_NUMBER.test(taxNumber || '')) return { error: 'الرقم الضريبي للصالون غير صالح.' };
   if (!['sandbox', 'simulation', 'production'].includes(environment)) return { error: 'بيئة Zakaty غير صالحة.' };
+  const clean = normalizeSeller(seller);
   return { payload: {
     externalTenantId: String(tenant._id),
     tenant: {
-      name: seller.legalName.trim(),
+      name: clean.legalName,
       vatNumber: taxNumber,
-      crNumber: seller.crNumber.trim(),
+      crNumber: clean.crNumber,
       environment,
     },
     egsUnit: {
-      name: `${seller.legalName.trim()} POS`.slice(0, 200),
+      name: `${clean.legalName} POS`.slice(0, 200),
       serialNumber: `MIQASS-${tenant._id}-POS-1`,
       invoiceTypeCode: '0100',
     },
@@ -75,7 +111,7 @@ const prepareZakatyInvoice = ({ tenant, sale, items, buyer, baseUrl }) => {
   const seller = config.seller || {};
   if (!baseUrl) issues.push('لم يُضبط عنوان خدمة Zakaty على الخادم.');
   if (!config.apiKey) issues.push('مفتاح Zakaty الخاص بالصالون غير محفوظ.');
-  if (!UUID.test(config.egsUnitId || '')) issues.push('وحدة EGS غير محددة أو غير صالحة.');
+  if (!UUID.test(config.egsUnitId || '')) issues.push('جهاز الفوترة غير محدد. اربط الصالون من إعدادات الفوترة الإلكترونية.');
   if (!VAT_NUMBER.test(tenant?.taxSettings?.taxNumber || '')) issues.push('الرقم الضريبي للبائع غير صالح.');
   if (config.tenantId && config.registeredVatNumber !== tenant?.taxSettings?.taxNumber) {
     issues.push('الرقم الضريبي تغير بعد تهيئة Zakaty. راجع الربط قبل الإرسال.');
@@ -85,12 +121,9 @@ const prepareZakatyInvoice = ({ tenant, sale, items, buyer, baseUrl }) => {
   }
   if (!seller.legalName?.trim() && !tenant?.salonName) issues.push('اسم المنشأة غير موجود.');
   for (const key of ['crNumber', 'street', 'buildingNumber', 'city', 'postalCode']) {
-    if (!seller[key]?.trim()) issues.push(`بيانات البائع ناقصة: ${key}.`);
+    if (!seller[key]?.trim()) issues.push(`بيانات البائع ناقصة: ${FIELD_LABELS[key]}.`);
   }
   if (sale?.status !== 'Paid') issues.push('لا يمكن تجهيز فاتورة Zakaty قبل اكتمال الدفع.');
-  if (sale?.appointmentId) {
-    issues.push('البيع المرتبط بحجز يحتاج تسوية مسار فاتورة الحجز القديم قبل إرساله إلى Zakaty، لمنع التبليغ المزدوج.');
-  }
   if (!sale?.createdAt || Number.isNaN(new Date(sale.createdAt).getTime())) issues.push('تاريخ البيع غير صالح.');
   if (!Array.isArray(items) || items.length === 0) issues.push('لا توجد بنود محفوظة للبيع.');
   const buyerName = String(buyer?.name || sale?.customerSnapshot?.name || 'عميل نقدي').trim();
@@ -141,12 +174,16 @@ const prepareZakatyInvoice = ({ tenant, sale, items, buyer, baseUrl }) => {
       issueDate,
       issueTime,
       currencyCode: 'SAR',
+      // البائع والجهاز يُرسلان صراحة حتى تبقى إعادة إرسال الفاتورة بنفس البيانات دائماً
+      // (Zakaty يرفض نفس المعرّف ببيانات مختلفة)، ولو تغير العنوان المحفوظ في Zakaty لاحقاً
       seller: {
         name: seller.legalName?.trim() || tenant.salonName,
         vatNumber: tenant.taxSettings.taxNumber,
         crNumber: seller.crNumber,
         street: seller.street,
         buildingNumber: seller.buildingNumber,
+        ...(seller.district ? { district: seller.district } : {}),
+        ...(seller.additionalNumber ? { additionalNumber: seller.additionalNumber } : {}),
         city: seller.city,
         postalCode: seller.postalCode,
         country: 'SA',
@@ -198,4 +235,7 @@ const prepareZakatyCreditNote = ({ tenant, sale, refund, baseUrl }) => {
   };
 };
 
-module.exports = { presentZakatyConfig, validateZakatyConfig, prepareZakatyProvisioning, prepareZakatyInvoice, prepareZakatyCreditNote };
+module.exports = {
+  SELLER_FIELDS, ADDRESS_FIELDS, normalizeSeller, normalizeSetupStatus, zakatySellerAddress, validateSeller,
+  presentZakatyConfig, validateZakatyConfig, prepareZakatyProvisioning, prepareZakatyInvoice, prepareZakatyCreditNote,
+};

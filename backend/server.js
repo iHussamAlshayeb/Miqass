@@ -27,6 +27,9 @@ const startServer = async () => {
     const server = app.listen(PORT, () => {
       console.log(`🚀 السيرفر يعمل الآن على المنفذ: ${PORT}`);
       console.log(`🌍 بيئة التشغيل: ${process.env.NODE_ENV || "development"}`);
+      // بعد بدء الاستماع حتى يصل اختبار Zakaty لرابط الاستقبال
+      require("./src/services/zakatyWebhook").ensureZakatyWebhook().catch((error) =>
+        console.error("تعذر ضبط Webhook Zakaty:", error.response?.data?.message || error.message));
     });
 
     // Docker يمنح 30 ثانية (stop_grace_period)؛ نُنهي خلال 25
