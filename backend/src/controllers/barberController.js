@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 const Appointment = require("../models/Appointment");
-const { releasePaddingBlocks } = require("../utils/paddingBlocks");
+const { excludePadding, releasePaddingBlocks } = require("../utils/paddingBlocks");
 const Tenant = require("../models/Tenant");
 const Customer = require("../models/Customer");
 const Barber = require("../models/Barber");
@@ -111,10 +111,11 @@ const mapAppointmentForFrontend = (app) => {
 const getBarberAppointments = async (req, res) => {
   try {
     const { date } = req.query;
-    const appointments = await Appointment.find({
+    // أوقات الاحتياط (Padding Block) داخلية لحساب المدة، لا تُعرض في مواعيد اليوم
+    const appointments = await Appointment.find(excludePadding({
       tenantId: req.tenantId,
       date,
-    })
+    }))
       .populate("customerId", "phone parentName children")
       .lean();
 
@@ -250,12 +251,12 @@ const getBarberQueue = async (req, res) => {
       targetDate = `${ksaDate.getFullYear()}-${String(ksaDate.getMonth() + 1).padStart(2, "0")}-${String(ksaDate.getDate()).padStart(2, "0")}`;
     }
 
-    const appointments = await Appointment.find({
+    const appointments = await Appointment.find(excludePadding({
       tenantId: tenant._id,
       $or: [{ barberId: barber._id }, { barberName: barber.name }],
       date: targetDate,
       status: { $ne: "Cancelled" },
-    })
+    }))
       .populate("customerId", "phone")
       .lean();
 
