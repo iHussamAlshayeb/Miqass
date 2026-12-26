@@ -135,7 +135,8 @@ const submitReview = async (req, res) => {
 
 const getTenantReviews = async (req, res) => {
   try {
-    const limit = parseInt(req.query.limit) || 100;
+    // لوحة التحكم تفرز وتبحث في المتصفح، فنرسل سجلاً كافياً (حتى 1000 تقييم)
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 500, 1), 1000);
 
     const reviews = await Review.find({ tenantId: req.tenantId })
       .populate("appointmentId", "childName barberName")
